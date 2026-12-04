@@ -246,14 +246,26 @@ def _fraction_box(box: dict) -> dict[str, float]:
 
 
 def _qa_frame_rate(value: float | str | None, fallback) -> float | str:
+    """Frame rate for safe-zone boxes.
+
+    Keep a usable 1-240 fps value, including a rational such as 30000/1001.
+    ffprobe reports 0/0 when the average rate is unknown, so that input uses
+    the project rate.
+    """
+    chosen = _usable_frame_rate(value)
+    if chosen is None:
+        chosen = _usable_frame_rate(fallback)
+    if chosen is None:
+        raise ProjectError("region QA needs a frame rate from 1 to 240")
+    return chosen
+
+
+def _usable_frame_rate(value) -> float | str | None:
+    parsed = _parse_frame_rate(value)
+    if parsed is None or parsed < 1 or parsed > 240:
+        return None
     if isinstance(value, str) and re.fullmatch(r"\d+/\d+", value.strip()):
         return value.strip()
-    parsed = _parse_frame_rate(value)
-    if parsed is not None:
-        return parsed
-    parsed = _parse_frame_rate(fallback)
-    if parsed is None:
-        raise ProjectError("region QA needs a positive frame rate")
     return parsed
 
 
