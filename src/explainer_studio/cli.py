@@ -134,7 +134,15 @@ def bootstrap(args) -> None:
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()
         raise ProjectError(f"could not install Studio dependencies: {detail[-1200:]}")
-    emit(args, {"python": str(python)}, [command_step("doctor")], f"managed Studio environment ready: {python}")
+    data = {"python": str(python)}
+    lines = [f"managed Studio environment ready: {python}"]
+    if args.rhubarb:
+        from .rhubarb import install_rhubarb
+
+        binary = install_rhubarb()
+        data["rhubarb"] = str(binary)
+        lines.append(f"rhubarb: {binary}")
+    emit(args, data, [command_step("doctor")], *lines)
 
 
 def avatar_preview_command(args) -> None:
@@ -270,6 +278,12 @@ def setup(args) -> None:
     caption["wordHighlightColor"] = args.caption_keyword_color or caption["wordHighlightColor"]
     if not re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", caption["wordHighlightColor"]):
         raise ProjectError("caption keyword color must be a six- or eight-digit hex color")
+    if args.caption_emphasis is not None:
+        caption["keywordEmphasis"] = args.caption_emphasis
+    if args.caption_emphasis_color:
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", args.caption_emphasis_color):
+            raise ProjectError("caption emphasis color must be a six- or eight-digit hex color")
+        caption["emphasisColor"] = args.caption_emphasis_color
     placement = caption.get("placement", {})
     if not isinstance(placement, dict):
         raise ProjectError("caption placement must be an object")
@@ -374,7 +388,7 @@ def setup(args) -> None:
 
 
 def doctor(args) -> None:
-    from .engine import resolve_aivee
+    from .engine import aivee_version_gap, resolve_aivee
 
     missing = []
     lines = [f"python: {sys.version.split()[0]}"]
@@ -418,36 +432,70 @@ def doctor(args) -> None:
         lines.append("faster-whisper: available")
     except ImportError:
         lines.append("faster-whisper: optional, needed for automatic word timing")
-    path = studio_home() / "profile.json"
-    lines.append(f"profile: {path if path.is_file() else 'not set up'}")
-    checks["profile"] = str(path) if path.is_file() else None
+    profile_path = studio_home() / "profile.json"
+    lines.append(f"profile: {profile_path if profile_path.is_file() else 'not set up'}")
+    checks["profile"] = str(profile_path) if profile_path.is_file() else None
     try:
         _, package_root = resolve_aivee()
         manifest_path = Path(package_root) / "package.json"
         version = read_json(manifest_path).get("version", "unknown") if manifest_path.is_file() else "unknown"
         checks["aivee"] = version
         lines.append(f"aivee: {version} ({package_root})")
+        gap = aivee_version_gap(
+            version, feature="caption keyword emphasis, unbroken hyphenated words, and region QA",
+        )
+        if gap:
+            lines.append(f"aivee features: {gap}")
+            missing.append(
+                "AIVEE 0.3.0+ for caption keyword emphasis, unbroken hyphenated words, and region QA "
+                f"(installed {version}; run `npm install --global aivee@latest`)"
+            )
+        from .sfx import sfx_doctor_status
+
+        sfx_status = sfx_doctor_status(version if isinstance(version, str) else None)
     except ProjectError as exc:
         lines.append(f"aivee: NOT READY ({exc})")
         missing.append("AIVEE (run `explainer install-engine`)")
         install_aivee = _aivee_can_be_installed(str(exc))
+        from .sfx import sfx_doctor_status
+
+        sfx_status = sfx_doctor_status(None)
     else:
         install_aivee = False
+    checks["sfx"] = {"available": sfx_status["available"], "version": sfx_status["version"]}
+    lines.append(sfx_status["line"])
     from .engine import _browser_env
     browser = _browser_env(studio_home() / "browser-cache").get("HYPERFRAMES_BROWSER_PATH")
     checks["render_browser"] = browser
     lines.append(f"render browser: {browser or 'MISSING (install Chrome or Edge)'}")
     if not browser:
         missing.append("Chrome or Edge")
-    profile = read_json(path) if path.is_file() else {}
-    rhubarb = os.environ.get("RHUBARB_PATH") or profile.get("rhubarb_path") or shutil.which("rhubarb")
-    if rhubarb and not Path(rhubarb).expanduser().is_file():
-        rhubarb = shutil.which(rhubarb)
-    rhubarb_label = str(Path(rhubarb).expanduser().resolve()) if rhubarb else "optional; amplitude lip sync will be used"
-    checks["rhubarb"] = str(Path(rhubarb).expanduser().resolve()) if rhubarb else None
+    from .audio import resolve_rhubarb
+
+    profile = read_json(profile_path) if profile_path.is_file() else {}
+    configured = profile.get("rhubarb_path")
+    # Match phonetic_mouth_track: a profile path wins, then RHUBARB_PATH. Either one
+    # is used as given, so a missing file must not be reported as the amplitude fallback.
+    chosen = configured if isinstance(configured, str) and configured else None
+    if chosen is None:
+        chosen = os.environ.get("RHUBARB_PATH") or None
+    required_gaps = list(missing)
+    if chosen:
+        candidate = Path(chosen).expanduser()
+        resolved = str(candidate.resolve()) if candidate.is_file() else shutil.which(chosen)
+        rhubarb = str(Path(resolved).expanduser().resolve()) if resolved else None
+        if rhubarb:
+            rhubarb_label = rhubarb
+        else:
+            rhubarb_label = f"MISSING ({chosen})"
+            missing.append(f"Rhubarb ({chosen})")
+    else:
+        rhubarb = resolve_rhubarb()
+        rhubarb_label = rhubarb if rhubarb else "optional; amplitude lip sync will be used"
+    checks["rhubarb"] = rhubarb
     lines.append(f"rhubarb: {rhubarb_label}")
     checks["missing"] = missing
-    steps = _doctor_steps(missing, path.is_file(), install_aivee=install_aivee)
+    steps = _doctor_steps(required_gaps, profile_path.is_file(), install_aivee=install_aivee)
     if missing:
         if not args.json:
             for line in lines:
@@ -774,21 +822,20 @@ def retime(args) -> None:
     )
 
 
-def scene_composition(args) -> None:
-    root = Path(args.project).expanduser().resolve()
+def _attach_scene_composition(root: Path, scene_number: int, relative: str) -> dict:
     data = studio_data(root)
     board = read_json(data / "storyboard.json")
     if not isinstance(board, dict) or not isinstance(board.get("scenes"), list):
         raise ProjectError("generate a storyboard before attaching a scene composition")
-    if args.scene < 1 or args.scene > len(board["scenes"]):
+    if scene_number < 1 or scene_number > len(board["scenes"]):
         raise ProjectError(f"scene must be between 1 and {len(board['scenes'])}")
-    if not isinstance(board["scenes"][args.scene - 1], dict):
-        raise ProjectError(f"scene {args.scene} must be an object")
-    path = project_file(root, args.html)
+    if not isinstance(board["scenes"][scene_number - 1], dict):
+        raise ProjectError(f"scene {scene_number} must be an object")
+    path = project_file(root, relative)
     relative_parts = path.relative_to(root).parts
     if relative_parts[:2] != ("compositions", "scenes") or path.name != "index.html" or not path.is_file():
         raise ProjectError("scene composition must be compositions/scenes/<name>/index.html")
-    scene = board["scenes"][args.scene - 1]
+    scene = board["scenes"][scene_number - 1]
     scene["composition"] = path.relative_to(root).as_posix()
     from .timing import scene_composition_hash, validate_storyboard
 
@@ -797,9 +844,52 @@ def scene_composition(args) -> None:
     board.pop("approval_hash", None)
     validate_storyboard(root, board)
     write_json(data / "storyboard.json", board)
+    return {"scene": scene_number, "composition": scene["composition"], "review_gate": "storyboard"}
+
+
+def templates_command(args) -> None:
+    from .templates import list_templates
+
+    rows = list_templates()
+    emit(args, {"templates": rows}, [], *(f"{row['id']}: {row['title']}" for row in rows))
+
+
+def add_template_command(args) -> None:
+    from .templates import add_scene_starter, discard_scene_starter, parse_text_assignments, storyboard_scene
+
+    root = Path(args.project).expanduser().resolve()
+    texts = parse_text_assignments(args.set)
+    if args.scene is None and args.duration is None:
+        raise ProjectError("pass --scene to use the storyboard duration, or --duration for an unattached starter")
+    if args.scene is not None and args.duration is not None:
+        raise ProjectError("scene duration comes from the storyboard; omit --duration")
+    scene = None
+    duration = args.duration
+    if args.scene is not None:
+        duration, scene = storyboard_scene(root, args.scene)
+    result = add_scene_starter(root, args.template, name=args.name, duration=duration, texts=texts, scene=scene)
+    if args.scene is None:
+        emit(args, result, [], f"scene starter written: {result['path']}")
+        return
+    try:
+        attached = _attach_scene_composition(root, args.scene, result["path"])
+    except Exception:
+        discard_scene_starter(root, result["path"])
+        raise
     emit(
         args,
-        {"scene": args.scene, "composition": scene["composition"], "review_gate": "storyboard"},
+        {**result, **attached},
+        [],
+        f"scene starter attached to scene {args.scene}: {result['path']}; review and approve the storyboard again",
+    )
+
+
+def scene_composition(args) -> None:
+    root = Path(args.project).expanduser().resolve()
+    result = _attach_scene_composition(root, args.scene, args.html)
+    emit(
+        args,
+        result,
         [],
         f"scene {args.scene} composition attached; review and approve the storyboard again",
     )
@@ -837,7 +927,7 @@ def attach_avatar(args) -> None:
 def export_avatar_command(args) -> None:
     from .avatar_export import export_avatar
 
-    result = export_avatar(Path(args.project), Path(args.engine_project), load_profile())
+    result = export_avatar(Path(args.project), Path(args.engine_project), load_profile(), scale=args.scale)
     emit(args, result, [], f"avatar export written: {result['output']}")
 
 
@@ -865,7 +955,7 @@ def approve(args) -> None:
 def check(args) -> None:
     import json
     from .timing import validate_storyboard
-    from .quality import flicker_check, safe_zone_check, sync_check
+    from .quality import flicker_check, region_qa, safe_zone_check, sync_check
 
     root = Path(args.project).resolve()
     data = studio_data(root)
@@ -905,20 +995,30 @@ def check(args) -> None:
         raise ResultError(f"video duration {actual:.3f}s differs from voice {duration:.3f}s", summary)
     flicker = flicker_check(output)
     safe_zones = safe_zone_check(root, project, board)
+    regions = region_qa(root, project, board, output, size[0], size[1], fps=video.get("avg_frame_rate"))
+    report = {**summary, "flicker": flicker, "safe_zones": safe_zones, "region_qa": regions}
     sync = {"checked": False, "reason": "install faster-whisper or supply rendered word timings to sync-check"}
     if _sync_check_available():
         sync = {**sync_check(root, output, getattr(args, "model", "small"), getattr(args, "language", None)), "checked": True}
+        report["sync"] = sync
         if not sync["pass"]:
-            raise ResultError("rendered speech timing does not match the source voiceover", {**summary, "sync": sync, "flicker": flicker, "safe_zones": safe_zones})
+            raise ResultError("rendered speech timing does not match the source voiceover", report)
+    else:
+        report["sync"] = sync
     if not flicker["pass"]:
-        raise ResultError("single-frame flicker detected in the render", {**summary, "flicker": flicker, "safe_zones": safe_zones, "sync": sync})
+        raise ResultError("single-frame flicker detected in the render", report)
     if not safe_zones["pass"]:
-        raise ResultError("native composition content crosses the portrait safe zones", {**summary, "flicker": flicker, "safe_zones": safe_zones, "sync": sync})
-    message = f"PASS: H.264/AAC {size[0]}x{size[1]}, {actual:.3f}s voice/video, {len(board['scenes'])} scenes; {flicker['frames_scanned']} frames checked"
+        raise ResultError("native composition content crosses the portrait safe zones", report)
+    if not regions["pass"]:
+        raise ResultError("avatar or caption regions failed flicker or safe-zone checks", report)
+    message = (
+        f"PASS: H.264/AAC {size[0]}x{size[1]}, {actual:.3f}s voice/video, {len(board['scenes'])} scenes; "
+        f"{flicker['frames_scanned']} frames checked; region QA {regions['preset']} passed"
+    )
     steps = [command_step("contact-sheet", str(root), str(output))]
     emit(
         args,
-        {**summary, "flicker": flicker, "safe_zones": safe_zones, "sync": sync},
+        report,
         steps,
         message,
     )
@@ -937,6 +1037,72 @@ def safe_check_command(args) -> None:
     if not report["pass"]:
         raise ResultError("native composition content crosses the portrait safe zones", report)
     emit(args, report, [], f"PASS: checked {report['compositions']} native compositions at {report.get('sample_rate', 0)} samples/second")
+
+
+def sfx_cues_command(args) -> None:
+    from .sfx import derive_cues, load_mapping, project_sfx_settings, resolve_pack, write_cues
+
+    root = Path(args.project).resolve()
+    profile = load_profile()
+    settings = project_sfx_settings(root)
+    pack = resolve_pack(args.pack or settings.get("pack"), profile, install_default=not args.pack)
+    mapping = load_mapping(Path(args.map).resolve() if args.map else None, settings.get("mapping"))
+    document = derive_cues(root, pack, mapping)
+    path = write_cues(root, document, force=args.force)
+    emit(
+        args,
+        {"cues": str(path), "count": len(document["cues"]), "pack": document["pack"]},
+        [],
+        f"{len(document['cues'])} sound cues written to {path}; review and edit them before rendering",
+    )
+
+
+def sound_pack_install_command(args) -> None:
+    from .sfx import install_default_pack, sound_library
+
+    library = sound_library(load_profile())
+    pack = install_default_pack(library)
+    emit(args, {"pack": str(pack)}, [], f"sound pack installed: {pack}")
+
+
+def sound_pack_validate_command(args) -> None:
+    from .sfx import validate_pack
+
+    pack = Path(args.pack).expanduser().resolve()
+    manifest = validate_pack(pack)
+    message = f"valid sound pack: {manifest['name']} ({manifest['id']}@{manifest['version']})"
+    emit(args, {"name": manifest["name"], "id": manifest["id"], "version": manifest["version"]}, [], message)
+
+
+def sound_pack_search_command(args) -> None:
+    from .sfx import search_openverse
+
+    results = search_openverse(args.query, page_size=args.page_size)
+    lines = [
+        f"{index}. {item['title']} — {item['license']} — {item['attribution']}"
+        for index, item in enumerate(results, start=1)
+    ] or ["no Creative Commons audio matched"]
+    emit(args, {"results": results}, [], *lines)
+
+
+def sound_pack_add_command(args) -> None:
+    from .sfx import add_openverse_result
+
+    pack = Path(args.pack).expanduser().resolve()
+    entry = add_openverse_result(pack, args.role, args.query, pick=args.pick)
+    emit(
+        args,
+        {"pack": str(pack), "role": args.role, "license": entry["license"], "attribution": entry["attribution"], "file": entry["file"]},
+        [],
+        f"added {args.role}: {entry['attribution']}",
+    )
+
+
+def _add_sfx_render_flags(parser) -> None:
+    parser.add_argument("--sfx", action=argparse.BooleanOptionalAction, default=None, help="mix sound effects after render")
+    parser.add_argument("--duck-under-speech", action=argparse.BooleanOptionalAction, default=None, help="duck sound effects under the original audio")
+    parser.add_argument("--gain-cap-db", type=float, help="limit the sound-effect bus from -24 to 0")
+    parser.add_argument("--sfx-pack", help="sound pack id or folder")
 
 
 def default_render_name(*, preview: bool, portrait: bool) -> str:
@@ -959,9 +1125,23 @@ def render_engine_command(args) -> None:
             pass
     profile = load_profile()
     font_warnings = warn_missing_fonts(profile, stream=False if args.json else None)
+    from .sfx import apply_sfx, preflight_sfx, project_sfx_settings, require_sfx_aivee, resolve_render_sfx
+
+    sfx = resolve_render_sfx(args, project_sfx_settings(root))
+    sfx_command = None
+    if sfx is not None:
+        preflight_sfx(root, profile, sfx["pack"])
+        sfx_command, _ = require_sfx_aivee()
     target = Path(args.output).resolve() if args.output else root / "renders" / default_render_name(preview=args.preview, portrait=portrait)
     output = render_with_engine(root, target, profile, preview=args.preview, portrait=portrait)
+    source_video = None
+    if sfx is not None:
+        source_video = output
+        output = apply_sfx(root, output, profile, pack=sfx["pack"], options=sfx["options"], command=sfx_command)
     data = {"video": str(output), "preview": bool(args.preview), "portrait": bool(portrait), "warnings": font_warnings}
+    if source_video is not None:
+        data["source_video"] = str(source_video)
+        data["sfx"] = True
     if args.preview:
         data["review_gate"] = "preview"
         steps = [command_step("contact-sheet", str(root), str(output))]
@@ -1033,6 +1213,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(handler=doctor)
     p = add_command(sub, json_flags, "bootstrap", help="create the managed Studio Python environment")
     p.add_argument("--transcribe", action="store_true", help="also install optional faster-whisper dependencies")
+    p.add_argument("--rhubarb", action="store_true", help="also install optional Rhubarb Lip Sync 1.14.0 on Linux or macOS")
     p.set_defaults(handler=bootstrap)
     p = add_command(sub, json_flags, "install-engine", help="install AIVEE globally if missing, or verify the shared CLI")
     p.set_defaults(handler=install_engine)
@@ -1054,6 +1235,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--accent")
     p.add_argument("--caption-font", help="caption font family")
     p.add_argument("--caption-keyword-color", help="caption keyword highlight hex color")
+    emphasis = p.add_mutually_exclusive_group()
+    emphasis.add_argument("--caption-emphasis", dest="caption_emphasis", action="store_true", help="emphasize one caption keyword")
+    emphasis.add_argument("--no-caption-emphasis", dest="caption_emphasis", action="store_false", help="leave caption keywords unstyled")
+    p.set_defaults(caption_emphasis=None)
+    p.add_argument("--caption-emphasis-color", help="resting color for emphasized caption keywords")
     p.add_argument("--caption-x", type=float, help="caption left position from 0 to 1")
     p.add_argument("--caption-y", type=float, help="caption top position from 0 to 1")
     p.add_argument("--caption-width", type=float, help="caption width from 0 to 1")
@@ -1090,6 +1276,7 @@ def main(argv: list[str] | None = None) -> int:
     p = add_command(sub, json_flags, "export-avatar", help="export avatar sprites, timing, voice, and words to an AIVEE project")
     p.add_argument("project", help="approved Studio project")
     p.add_argument("engine_project", help="existing native AIVEE project")
+    p.add_argument("--scale", type=float, default=1.0, help="sprite size multiplier from 0.25 to 4 (default: 1)")
     p.set_defaults(handler=export_avatar_command)
     p = add_command(sub, json_flags, "avatar-preview", help="make a contact sheet of avatar poses and mouth shapes")
     p.add_argument("project")
@@ -1118,6 +1305,16 @@ def main(argv: list[str] | None = None) -> int:
     p = add_command(sub, json_flags, "status", help="show project stage, files, and the next command")
     p.add_argument("project")
     p.set_defaults(handler=status_command)
+    p = add_command(sub, json_flags, "templates", help="list bundled HTML scene starters")
+    p.set_defaults(handler=templates_command)
+    p = add_command(sub, json_flags, "add-template", help="copy a scene starter into a project")
+    p.add_argument("project")
+    p.add_argument("template")
+    p.add_argument("--scene", type=int, help="attach the starter to this storyboard scene and use its duration")
+    p.add_argument("--name", help="scene folder name; defaults to the starter id")
+    p.add_argument("--duration", type=float, help="seconds, when the starter is not attached to a scene")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="replace one text field")
+    p.set_defaults(handler=add_template_command)
     p = add_command(sub, json_flags, "scene-composition", help="attach project HTML and GSAP to one storyboard scene")
     p.add_argument("project")
     p.add_argument("scene", type=int, help="one-based scene number")
@@ -1126,19 +1323,42 @@ def main(argv: list[str] | None = None) -> int:
     p = add_command(sub, json_flags, "approve", help="mark a reviewed storyboard approved")
     p.add_argument("project")
     p.set_defaults(handler=approve)
+    p = add_command(sub, json_flags, "sfx-cues", help="write an editable sound-effect cue list from the timeline")
+    p.add_argument("project")
+    p.add_argument("--pack", help="sound pack id or folder; defaults to the synthesized pack")
+    p.add_argument("--map", help="JSON file of event, gain, and fade overrides")
+    p.add_argument("--force", action="store_true", help="replace an existing cue list")
+    p.set_defaults(handler=sfx_cues_command)
+    p = add_command(sub, json_flags, "sound-pack-install", help="install the synthesized default sound pack into the library")
+    p.set_defaults(handler=sound_pack_install_command)
+    p = add_command(sub, json_flags, "sound-pack-validate", help="validate a sound pack folder")
+    p.add_argument("pack")
+    p.set_defaults(handler=sound_pack_validate_command)
+    p = add_command(sub, json_flags, "sound-pack-search", help="search Openverse for Creative Commons audio")
+    p.add_argument("--query", required=True)
+    p.add_argument("--page-size", type=int, default=5)
+    p.set_defaults(handler=sound_pack_search_command)
+    p = add_command(sub, json_flags, "sound-pack-add", help="add a Creative Commons Openverse recording to a sound pack role")
+    p.add_argument("pack")
+    p.add_argument("role")
+    p.add_argument("--query", required=True)
+    p.add_argument("--pick", type=int, default=1, help="1-based match to add")
+    p.set_defaults(handler=sound_pack_add_command)
     p = add_command(sub, json_flags, "render", help="render a preview or final MP4 through the AI Video Editing Engine")
     p.add_argument("project")
     p.add_argument("--preview", action="store_true", help="render a draft before storyboard approval")
     p.add_argument("--portrait", action="store_true")
     p.add_argument("--output")
+    _add_sfx_render_flags(p)
     p.set_defaults(handler=render_engine_command)
     p = add_command(sub, json_flags, "render-engine", help="render through the AI Video Editing Engine")
     p.add_argument("project")
     p.add_argument("--preview", action="store_true", help="render a draft before storyboard approval")
     p.add_argument("--portrait", action="store_true")
     p.add_argument("--output")
+    _add_sfx_render_flags(p)
     p.set_defaults(handler=render_engine_command)
-    p = add_command(sub, json_flags, "check", help="run media, sync, flicker, and portrait safe-zone checks")
+    p = add_command(sub, json_flags, "check", help="run media, sync, flicker, safe-zone, and region QA checks")
     p.add_argument("project")
     p.add_argument("video")
     p.add_argument("--model", default="small")

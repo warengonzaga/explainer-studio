@@ -7,7 +7,7 @@ The creator approved the open-source Reel v6 presentation as Studio's visual qua
 - Start with the original bundled presenter and the adaptable visual craft described below. The Waren avatar pack is an optional sample, not the default identity for every creator.
 - Show narration captions as compact speech bubbles beside the avatar, with the tail clearly pointing to the speaker. Use short timed phrases, not a full-screen subtitle bar or long paragraph inside the bubble. Use AIVEE's configurable `speechBubble` layout and tune its position and tail for the shot.
 - Keep the bubble's size and position consistent across adjacent phrases. Place it clear of the face, primary explanatory graphic, and platform controls; reposition it only when the composition requires it.
-- Highlight the currently spoken word subtly within the bubble when supported. Do not let word emphasis resize text into collisions or make the bubble jump.
+- Highlight the currently spoken word subtly within the bubble when supported. Also keep one keyword in the emphasis color for the whole caption. Do not let word emphasis resize text into collisions or make the bubble jump. Leave a hyphenated word unbroken.
 - Let the user replace the avatar, art direction, colors, or caption treatment. Defaults should make a topic-to-storyboard start easy without constraining the approved storyboard.
 
 ## Reels framing
@@ -41,7 +41,7 @@ These are project recommendations for story planning, art direction, animation a
 
 Studio's `visual_cues` and PNG layer manifests support preset entrances. For custom travel, transformations, or drawn paths, add an editable HTML/GSAP composition to the storyboard scene so Studio still supplies narration timing, avatar states, captions, approval, and rendering.
 
-The repository includes an [animated Reel scene starter](../../../library/templates/reel-shot-plan/README.md) with editable enter, move, counter, route-change, and loop-back beats.
+The repository includes an [animated Reel scene starter](../../../library/templates/reel-shot-plan/README.md) with editable enter, move, counter, route-change, and loop-back beats. [Scene starters](../../../library/templates/README.md) also include a hook, numbered steps, a before/after comparison, and a badge. `explainer templates` lists them. `explainer add-template` copies one into the project using the theme, the scene duration, and the open area clear of the avatar and captions.
 
 1. Create `compositions/scenes/<name>/index.html` in the AIVEE project. Keep any scene assets in that folder and use original HTML/SVG with stable element IDs. Set the root composition's dimensions to the project canvas and its duration to the scene duration; register a paused GSAP timeline for that root in `window.__timelines`.
 2. Keep animation deterministic and seekable: derive animation times from the scene's narration beats, avoid CSS loops and wall-clock timers, and define initial state for every animated element.
