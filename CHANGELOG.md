@@ -7,6 +7,20 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ## [Unreleased]
 
 
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- mix timeline sound effects (#82)
+- check avatar and caption regions (#79)
+- emphasize scene keywords in AIVEE captions (#78)
+- add reusable scene starters (#73)
+
+### Changed
+
+- tighten lip-sync and avatar sprite export (#71)
+- sync dev metadata to v0.3.0 (#65)
+
 ## [0.3.1] - 2026-11-27
 
 ### Changed
