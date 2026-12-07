@@ -1,24 +1,34 @@
 # Waren avatar pack
 
-Waren is a bundled sample avatar pack for Explainer Studio. It follows avatar pack format version 2, with full-body pose sheets and separate eye and mouth sprite sheets.
+Waren is Waren Gonzaga's official Explainer Studio avatar: a soft painted 3D-look chibi with low-poly faceted shading, short spiky black hair, thick black rectangular glasses, warm skin, a black T-shirt, dark navy cuffed jeans, and black sneakers. It matches the character used in Waren's social posts.
 
-Waren uses clean 2D chibi artwork with short spiky black hair, thick black glasses, warm skin, a plain black T-shirt, dark blue jeans, and black sneakers. The design follows Waren's character reference without its purple lighting or polygon texture. Separate brown eye sprites fit inside the glasses, and mouth sprites share one placement below them across every pose.
+## Creator and version
 
-[View the composed pack preview](preview.png).
+- Creator: Waren Gonzaga
+- Version: 1.0.0
+- License or terms: [`LICENSE`](LICENSE)
+- Pack ID: `waren`
 
-## Contents
+## Included animation frames
 
-- `poses/talking.png`: idle, present, like, thinking, idea, and celebrate.
-- `poses/pointing.png`: directional pointing poses, including viewer-facing, straight up, and straight down.
-- `poses/emotion.png`: smile, grin, laugh, sad, worried, surprised, and angry.
-- `eyes/talking.png`: open, closed, diagonal and horizontal gaze, plus straight up and down.
-- `eyes/emotion.png`: matching expressions.
-- `mouth/talking.png` and `mouth/emotion.png`: lip-sync and matching expression shapes.
+This pack follows Explainer Studio Avatar Pack Format v2. It includes talking, pointing, and emotion poses; talking and emotion eye sprites; and talking and emotion mouth sprites. The frame names and image placement are defined in `manifest.json`.
+
+- `poses/talking.png`: idle, present, like, thinking, idea, celebrate.
+- `poses/pointing.png`: top_left, left, bottom_left, top_right, right, bottom_right, viewer (index finger at the camera, eye contact), up, down.
+- `poses/emotion.png`: smile, grin, laugh, sad, worried, surprised, angry.
+- `eyes/talking.png`: open, closed, six diagonal/horizontal gaze directions, up, down. `eyes/emotion.png`: the seven emotions.
+- `mouth/talking.png`: rest, closed, small, open, wide. `mouth/emotion.png`: the seven emotions.
+
+Pose frames are 512 x 512 cells on a shared baseline, with no eyes or mouth drawn in; glasses are part of the pose. Eye frames are 256 x 128 and mouth frames 192 x 128, placed by `face.eyes` and `face.mouth`.
+
+## Vertical gaze and pointing
+
+Pointing poses `up` and `down` are in `poses/pointing.png` at `[1536,512,512,512]` and `[0,1024,512,512]`. Eye frames `up` and `down` are in `eyes/talking.png` at `[0,256,256,128]` and `[256,256,256,128]`. Both eyes move together on the vertical axis. Head and face placement stay the same as the other frames. Studio uses these frames for content above or below the presenter, not for the presenter's own speech bubble.
 
 ## Use
 
-Load this folder as an avatar pack in Explainer Studio. The manifest contains frame bounds and face placement. The preview shows the pack through the Studio compositor.
+Run `explainer avatar-preview-pack <pack-folder> --output <pack-folder>/preview.png`, review the generated image, then run `explainer avatar-validate <pack-folder>`. Attach the folder to an Explainer Studio project after it passes validation.
 
-## Credits and license
+## Credits and usage terms
 
-Created by Waren Gonzaga. Licensed under the MIT License in [`LICENSE`](LICENSE).
+Created by Waren Gonzaga. Licensed under the MIT License in [`LICENSE`](LICENSE). The character depicts Waren Gonzaga; the license covers the artwork files.

@@ -174,7 +174,7 @@ class AvatarStandardTest(unittest.TestCase):
 
     def test_bundled_packs_validate(self):
         root = Path(__file__).parents[1] / "library" / "avatars"
-        for name in ("emo", "waren", "waren-3d"):
+        for name in ("emo", "waren"):
             manifest = validate_pack(root, name)
             self.assertEqual(manifest["format_version"], 2)
             self.assertEqual(manifest["id"], name)

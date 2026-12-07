@@ -1,6 +1,6 @@
 # Avatar pack format
 
-Create user supplied packs as folders using the strict v2 format documented in [`docs/avatar-pack-format.md`](../../../docs/avatar-pack-format.md), with the normative [manifest schema](../../../docs/avatar-pack.schema.json). Do not convert or edit the bundled Waren, Waren 3D, or Emo packs as part of this workflow.
+Create user supplied packs as folders using the strict v2 format documented in [`docs/avatar-pack-format.md`](../../../docs/avatar-pack-format.md), with the normative [manifest schema](../../../docs/avatar-pack.schema.json). Do not convert or edit the bundled Waren or Emo packs as part of this workflow.
 
 Every v2 pack contains `README.md`, `manifest.json`, a `LICENSE` or `TERMS.md`, `preview.png`, and seven transparent PNG sheets:
 
