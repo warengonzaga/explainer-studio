@@ -9,6 +9,7 @@ Explainer Studio is an agent plugin for creating narrated explainer videos from 
 - Chat guided first run for brand, language, narration preference, and avatar.
 - Use your own narration or connected ElevenLabs, Higgsfield, or Suno capabilities.
 - Create and review word timed storyboards before rendering.
+- Review storyboard and preview presentation quality with the standalone `presentation-qa` skill.
 - Use custom per-scene HTML and GSAP compositions in Studio renders.
 - Use the bundled Emo robot presenter or prepare a custom sprite pack.
 - Start with the bundled presenter, a clean motion-graphics style, and phrase captions in a speech bubble beside the avatar.
@@ -31,6 +32,8 @@ For creative planning and animation authoring, our project recommendations are:
 Select the model in your chat environment. These recommendations guide creative work; rendering uses the locally installed AIVEE CLI. Every video still needs visual review.
 
 The visual quality baseline is a deliberately composed scene with readable artwork, narration-timed object movement, and coherent visual progression. By default, show short narration-synced phrases in a speech bubble beside the presenter, with its tail pointing toward the avatar; keep it clear of the main visual and Reels controls. AIVEE provides this as a configurable caption layout. See the [motion quality guide](skills/create-explainer/references/motion-quality.md) for authoring and review requirements.
+
+The [`presentation-qa` skill](skills/presentation-qa/SKILL.md) reviews key storyboard frames before approval and rendered previews after storyboard approval. It reports visible evidence and specific fixes separately from automated media checks; only the creator approves a storyboard or final render. Its guidance adapts transferable hierarchy, readability, contrast, and purposeful motion ideas from [Clean Design](https://github.com/wgtechlabs/clean-design) and [Clean UI/UX](https://github.com/wgtechlabs/clean-ui-ux). Written for Explainer Studio by Waren Gonzaga / WG Technology Labs; those projects inspired the review principles, and their web-specific audits and plugins are not included.
 
 For a reusable animated scene starter with timed signal movement, a counter, route change, and loop-back, see [`library/templates/reel-shot-plan`](library/templates/reel-shot-plan/README.md). It attaches to the existing storyboard approval and preview flow.
 
