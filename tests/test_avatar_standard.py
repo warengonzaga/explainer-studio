@@ -7,8 +7,9 @@ from unittest.mock import patch
 from PIL import Image
 
 import explainer_studio.avatar as avatar
-from explainer_studio.avatar import FORMAT_V1, draw_avatar, validate_pack
+from explainer_studio.avatar import FORMAT_V2, draw_avatar, pointing_direction, validate_pack
 from explainer_studio.common import ProjectError
+from explainer_studio.timing import content_pointing_pose
 
 
 class AvatarStandardTest(unittest.TestCase):
@@ -19,13 +20,13 @@ class AvatarStandardTest(unittest.TestCase):
         (pack / "LICENSE").write_text("Sample terms\n", encoding="utf-8")
         Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(pack / "preview.png")
         manifest = {
-            "format_version": 1, "id": "sample", "name": "Sample", "version": "1.0.0",
+            "format_version": 2, "id": "sample", "name": "Sample", "version": "1.0.0",
             "creator": "Test", "license": "MIT", "license_file": "LICENSE",
             "sheets": {"poses": {}, "eyes": {}, "mouth": {}},
             "face": {"eyes": [20, 25, 24, 10], "mouth": [28, 40, 8, 6]},
         }
         sizes = {"poses": (64, 96), "eyes": (24, 10), "mouth": (8, 6)}
-        for group, categories in FORMAT_V1.items():
+        for group, categories in FORMAT_V2.items():
             for category, names in categories.items():
                 width, height = sizes[group]
                 path = f"{group}/{category}.png"
@@ -46,7 +47,7 @@ class AvatarStandardTest(unittest.TestCase):
     def test_valid_standard_pack_renders_layers(self):
         with tempfile.TemporaryDirectory() as temp:
             pack = self.make_pack(Path(temp))
-            self.assertEqual(validate_pack(pack.parent, pack.name)["format_version"], 1)
+            self.assertEqual(validate_pack(pack.parent, pack.name)["format_version"], 2)
             canvas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
             draw_avatar(canvas, pack.parent, {"avatar_pack": "sample"}, "point_viewer", "rest", 1.0, (0, 0, 200, 200))
             self.assertGreater(canvas.getchannel("A").getbbox()[2], 0)
@@ -81,13 +82,14 @@ class AvatarStandardTest(unittest.TestCase):
 
     def test_schema_frame_names_match_runtime_format(self):
         schema = json.loads((Path(__file__).parents[1] / "docs/avatar-pack.schema.json").read_text(encoding="utf-8"))
-        for group, categories in FORMAT_V1.items():
+        for group, categories in FORMAT_V2.items():
             for category, names in categories.items():
                 sheet = schema["$defs"]["sheetGroups"][group]["properties"][category]
                 frame_ref = sheet["properties"]["frames"]["$ref"].rsplit("/", 1)[1]
                 frame_schema = schema["$defs"][frame_ref]
                 self.assertEqual(set(frame_schema["required"]), names, (group, category))
                 self.assertFalse(frame_schema["additionalProperties"], (group, category))
+        self.assertEqual(schema["properties"]["format_version"]["const"], 2)
 
     def test_missing_required_frame_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -98,6 +100,103 @@ class AvatarStandardTest(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ProjectError, "sad"):
                 validate_pack(pack.parent, pack.name)
+
+    def test_point_up_uses_vertical_frames(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest = validate_pack(pack.parent, pack.name)
+            canvas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+            with patch("explainer_studio.avatar._crop_sheet", wraps=avatar._crop_sheet) as crop_sheet:
+                draw_avatar(canvas, pack.parent, {"avatar_pack": "sample"}, "point_up", "rest", 1.0, (0, 0, 200, 200))
+            used = [(call.args[1]["path"], call.args[2]) for call in crop_sheet.call_args_list]
+            self.assertIn(("poses/pointing.png", manifest["sheets"]["poses"]["pointing"]["frames"]["up"]), used)
+            self.assertIn(("eyes/talking.png", manifest["sheets"]["eyes"]["talking"]["frames"]["up"]), used)
+            self.assertNotIn(("eyes/talking.png", manifest["sheets"]["eyes"]["talking"]["frames"]["top_right"]), used)
+            self.assertNotIn(("poses/pointing.png", manifest["sheets"]["poses"]["pointing"]["frames"]["top_right"]), used)
+
+    def test_point_down_uses_vertical_frames(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest = validate_pack(pack.parent, pack.name)
+            canvas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+            with patch("explainer_studio.avatar._crop_sheet", wraps=avatar._crop_sheet) as crop_sheet:
+                draw_avatar(canvas, pack.parent, {"avatar_pack": "sample"}, "point_down", "rest", 1.0, (0, 0, 200, 200))
+            used = [(call.args[1]["path"], call.args[2]) for call in crop_sheet.call_args_list]
+            self.assertIn(("poses/pointing.png", manifest["sheets"]["poses"]["pointing"]["frames"]["down"]), used)
+            self.assertIn(("eyes/talking.png", manifest["sheets"]["eyes"]["talking"]["frames"]["down"]), used)
+            self.assertNotIn(("eyes/talking.png", manifest["sheets"]["eyes"]["talking"]["frames"]["bottom_right"]), used)
+
+    def test_missing_vertical_frame_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest_path = pack / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            del manifest["sheets"]["poses"]["pointing"]["frames"]["up"]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ProjectError, "up"):
+                validate_pack(pack.parent, pack.name)
+            manifest["sheets"]["poses"]["pointing"]["frames"]["up"] = [0, 0, 64, 96]
+            del manifest["sheets"]["eyes"]["talking"]["frames"]["down"]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ProjectError, "down"):
+                validate_pack(pack.parent, pack.name)
+
+    def test_format_version_one_is_rejected_even_with_vertical_frames(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest_path = pack / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertIn("up", manifest["sheets"]["eyes"]["talking"]["frames"])
+            manifest["format_version"] = 1
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ProjectError, "expected 2"):
+                validate_pack(pack.parent, pack.name)
+
+    def test_format_version_three_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest_path = pack / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["format_version"] = 3
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ProjectError, "expected 2"):
+                validate_pack(pack.parent, pack.name)
+
+    def test_unknown_extra_frame_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest_path = pack / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["sheets"]["poses"]["pointing"]["frames"]["wave"] = [0, 0, 64, 96]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ProjectError, "wave"):
+                validate_pack(pack.parent, pack.name)
+
+    def test_bundled_packs_validate(self):
+        root = Path(__file__).parents[1] / "library" / "avatars"
+        for name in ("emo", "waren", "waren-3d"):
+            manifest = validate_pack(root, name)
+            self.assertEqual(manifest["format_version"], 2)
+            self.assertEqual(manifest["id"], name)
+            pointing = manifest["sheets"]["poses"]["pointing"]["frames"]
+            eyes = manifest["sheets"]["eyes"]["talking"]["frames"]
+            self.assertEqual(pointing["up"], [1536, 512, 512, 512])
+            self.assertEqual(pointing["down"], [0, 1024, 512, 512])
+            self.assertEqual(eyes["up"], [0, 256, 256, 128])
+            self.assertEqual(eyes["down"], [256, 256, 256, 128])
+
+    def test_pointing_aims_above_and_below_and_ignores_the_speech_bubble(self):
+        avatar = {"x": 0.10, "y": 0.58, "width": 0.32, "height": 0.18}
+        bubble = {"x": 0.46, "y": 0.59, "width": 0.34, "height": 0.10}
+        above = {"x": 0.13, "y": 0.26, "width": 0.66, "height": 0.30}
+        below = {"x": 0.12, "y": 0.80, "width": 0.40, "height": 0.12}
+        upper_right = {"x": 0.70, "y": 0.10, "width": 0.20, "height": 0.20}
+        self.assertEqual(pointing_direction(avatar, above, bubble=bubble), "up")
+        self.assertEqual(pointing_direction(avatar, below, bubble=bubble), "down")
+        self.assertIsNone(pointing_direction(avatar, bubble, bubble=bubble))
+        self.assertEqual(pointing_direction(avatar, upper_right, bubble=bubble), "top_right")
+        self.assertEqual(content_pointing_pose({"width": 1080, "height": 1920}), "point_up")
+        self.assertEqual(content_pointing_pose({"width": 1920, "height": 1080}), "point_bottom_right")
 
     def test_legacy_user_pack_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:

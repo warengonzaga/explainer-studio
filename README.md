@@ -92,7 +92,7 @@ For local plugin development, Claude Code also supports `claude --plugin-dir <pa
 
 Choose a narration recording file you provide, or a connected provider capability for ElevenLabs, Higgsfield, or Suno. Setup lets you save a preferred source or ask each time. Provider availability depends on the active Codex or Claude Code host; accounts and credits are managed by those services. Studio does not store provider API keys. Local text-to-speech is not supported yet. No voice clone is required.
 
-Use the bundled **Emo** robot avatar by default, choose the **Waren** sample avatar, or install a sprite pack you own. The free sample packs are in [`library/avatars`](library/avatars) and each includes an MIT license. Emo includes four poses, matching blink frames, and five screen-mouth states. Waren is based on the creator's supplied avatar references and includes four poses and five mouth states. See the [avatar pack guide](skills/avatar/references/pack.md) for manifest and image requirements. Rendering and avatar previews run locally.
+Use the bundled **Emo** robot avatar by default, the optional **Waren** sample, or the official **Waren 3D** pack, or install a sprite pack you own. The packs are in [`library/avatars`](library/avatars) and each includes an MIT license. They use avatar pack format version 2: talking, pointing, and emotion sheets, with straight up and down gaze and pointing. See the [avatar pack guide](skills/avatar/references/pack.md) for manifest and image requirements. Rendering and avatar previews run locally.
 
 ## 🧭 Workflow
 
