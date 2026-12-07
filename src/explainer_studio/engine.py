@@ -695,7 +695,7 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             music_duration = probe_duration(music_copy)
             music_clip_duration = min(duration, music_duration)
             timeline["tracks"].append({"id": "studio-music", "kind": "audio", "order": 7, "clips": [
-                {"id": "music-bed", "assetId": "studio-music", "sourceIn": 0, "sourceOut": music_clip_duration, "timelineStart": 0, "durationSeconds": music_clip_duration, "volume": 0.1},
+                {"id": "music-bed", "assetId": "studio-music", "sourceIn": 0, "sourceOut": music_clip_duration, "timelineStart": 0, "durationSeconds": music_clip_duration, "volume": 0.1, "fadeInSeconds": min(0.35, music_clip_duration / 2), "fadeOutSeconds": min(0.6, music_clip_duration / 2)},
             ]})
             timeline["audioMix"] = {"sidechain": [{"sourceTrackId": "studio-voice", "targetTrackId": "studio-music", "thresholdDb": -34, "ratio": 5, "attackSeconds": 0.02, "releaseSeconds": 0.4}]}
         if preview:

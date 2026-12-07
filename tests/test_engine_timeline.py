@@ -170,9 +170,11 @@ class EngineTimelineTest(unittest.TestCase):
             data.mkdir(parents=True)
             voice.parent.mkdir()
             voice.write_bytes(b"voice")
+            music = root / "assets" / "music.wav"
+            music.write_bytes(b"music")
             (data / "project.json").write_text(json.dumps({
                 "voice": "assets/voice.wav", "width": 1920, "height": 1080, "fps": 30,
-                "caption": {"fontFamily": "Source Sans 3", "color": "#112233"},
+                "music": "assets/music.wav", "caption": {"fontFamily": "Source Sans 3", "color": "#112233"},
             }), encoding="utf-8")
             (data / "storyboard.json").write_text(json.dumps({
                 "scenes": [{
@@ -206,6 +208,12 @@ class EngineTimelineTest(unittest.TestCase):
                 "colors": {"ink": "#172236", "accent": "#426BEB"},
                 "caption": {"fontWeight": 700},
             }
+            captured_timeline = {}
+
+            def save_timeline(_root, path, timeline):
+                captured_timeline["timeline"] = timeline
+                path.write_text(json.dumps(timeline), encoding="utf-8")
+
             with patch("explainer_studio.engine.probe_duration", return_value=1.0), patch(
                 "explainer_studio.engine.validate_storyboard",
             ), patch("explainer_studio.engine.validate_words"), patch(
@@ -216,7 +224,7 @@ class EngineTimelineTest(unittest.TestCase):
                 "explainer_studio.engine._engine_cli", side_effect=engine_cli,
             ), patch(
                 "explainer_studio.engine._write_engine_timeline",
-                side_effect=lambda _root, path, timeline: path.write_text(json.dumps(timeline), encoding="utf-8"),
+                side_effect=save_timeline,
             ):
                 result = render_with_engine(root, output, profile, preview=True)
 
@@ -235,6 +243,13 @@ class EngineTimelineTest(unittest.TestCase):
         self.assertEqual(options["emphasisColor"], "#FFE45C")
         self.assertEqual(captured["transcript"]["words"][0]["text"], "open-source")
         self.assertNotIn("keywordEmphasis", options)
+        timeline = captured_timeline["timeline"]
+        music_track = next(track for track in timeline["tracks"] if track["id"] == "studio-music")
+        self.assertEqual(music_track["clips"][0]["volume"], 0.1)
+        self.assertEqual(music_track["clips"][0]["fadeInSeconds"], 0.35)
+        self.assertEqual(music_track["clips"][0]["fadeOutSeconds"], 0.5)
+        self.assertEqual(timeline["audioMix"]["sidechain"][0]["sourceTrackId"], "studio-voice")
+        self.assertEqual(timeline["audioMastering"]["truePeakDBTP"], -1.5)
 
     def test_aivee_version_gap_names_the_caption_update(self):
         self.assertIsNone(aivee_version_gap("0.3.0", feature="caption keyword emphasis"))
