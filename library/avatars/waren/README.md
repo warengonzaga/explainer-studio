@@ -1,6 +1,6 @@
 # Waren avatar pack
 
-Waren is Waren Gonzaga's official Explainer Studio avatar: a soft painted 3D-look chibi with low-poly faceted shading, short spiky black hair, thick black rectangular glasses, warm skin, a black T-shirt, dark navy cuffed jeans, and black sneakers. It matches the character used in Waren's social posts.
+Waren is Waren Gonzaga's official Explainer Studio avatar: a softly painted chibi with low-poly faceted shading, short spiky black hair, thick black rectangular glasses, warm skin, a black T-shirt, dark navy cuffed jeans, and black sneakers. It matches the character used in Waren's social posts.
 
 ## Creator and version
 
