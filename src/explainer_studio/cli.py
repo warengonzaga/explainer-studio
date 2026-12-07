@@ -601,7 +601,7 @@ def init(args) -> None:
         "version": 1, "format": args.format, "title": args.title or root.name, "brand": profile["brand"],
         "language": profile["language"], "voice": voice, "avatar_pack": None,
         "colors": colors, "width": width, "height": height, "fps": fps,
-        "music": None, "logo": None, "cta": profile.get("cta", ""),
+        "music": None, "music_metadata": None, "logo": None, "cta": profile.get("cta", ""),
     }
     if profile.get("logo"):
         source = studio_home() / profile["logo"]
@@ -636,6 +636,22 @@ def attach_voice(args) -> None:
     write_json(data / "project.json", project)
     voice = root / asset["path"]
     emit(args, {"voice": str(voice)}, [command_step("transcribe", str(root))], f"voice attached: {voice}")
+
+
+def music_add_command(args) -> None:
+    from .music import attach_music
+
+    relative, metadata = attach_music(
+        Path(args.project), Path(args.file), source_name=args.source,
+        license_or_plan=args.license_or_plan, usage_limits=args.usage_limits,
+        intended_use=args.intended_use, source_url=args.source_url,
+        attribution=args.attribution, title=args.title, rights_reviewed=args.rights_reviewed,
+    )
+    emit(
+        args,
+        {"music": relative, "metadata": metadata}, [],
+        f"background music added: {relative}; rights review: {metadata['rights_review']}",
+    )
 
 
 def retime(args) -> None:
@@ -1261,6 +1277,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("project")
     p.add_argument("file")
     p.set_defaults(handler=attach_voice)
+    p = add_command(sub, json_flags, "music-add", help="copy an optional background track and record its source and rights")
+    p.add_argument("project")
+    p.add_argument("file")
+    p.add_argument("--source", required=True, help="provider or source, such as Suno or user-supplied")
+    p.add_argument("--source-url", help="HTTPS source page, when available")
+    p.add_argument("--license-or-plan", required=True, help="license or provider plan at creation")
+    p.add_argument("--usage-limits", required=True, help="known usage restrictions or limits")
+    p.add_argument("--intended-use", required=True, help="where and how this video will be used")
+    p.add_argument("--rights-reviewed", action="store_true", help="record that the user confirmed this track covers the intended use")
+    p.add_argument("--attribution", help="required attribution, if any")
+    p.add_argument("--title", help="track title (defaults to the file name)")
+    p.set_defaults(handler=music_add_command)
     p = add_command(sub, json_flags, "retime", help="create a new AIVEE project from a re-recorded take")
     p.add_argument("project")
     p.add_argument("new_project")
