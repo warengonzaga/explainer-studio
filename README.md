@@ -1,4 +1,4 @@
-![Explainer Studio — Make explainer videos from chat](https://ghrb.waren.build/render/banner?header=Explainer%20Studio&subheader=Make%20explainer%20videos%20from%20chat&bg=101827-243b53&color=FFFFFF&stats=false)
+![Explainer Studio — Make explainer videos from chat](https://ghrb.waren.build/render/banner?header=%21%5Bicon%20src%3D%22https%3A%2F%2Fraw.githubusercontent.com%2Fwarengonzaga%2Fexplainer-studio%2F3c4f7b0b9f34b5776c5fa0aac59de0558adb1467%2Fassets%2Fbrand%2Fmasters%2Fsymbol-dark-256.png%22%20w%3D%22125%25%22%5D%20Explainer%20Studio&subheader=Make%20explainer%20videos%20from%20chat&bg=211838-573DE5&color=F9F7FF&stats=false)
 
 ## 🎬 Overview
 
