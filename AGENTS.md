@@ -18,6 +18,7 @@
 - Promote stable `dev` to `main` with a regular merge commit and a release title following Clean Commit.
 - Do not commit directly to `main` or `dev`; delete feature branches after merge.
 - Apply only existing repository labels to pull requests.
+- Use Clean Commit naming for issue titles: `<emoji> <type> (<scope>): <description>` when a scope fits. Use the matching emoji and lowercase Clean Commit type, present-tense lowercase description, no final period, and keep titles under 72 characters when practical. Use `📦 new` for new capabilities and `🔧 update` for changes or bug fixes.
 
 ## Release workflow
 
