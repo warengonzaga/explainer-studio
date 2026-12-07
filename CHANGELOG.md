@@ -7,6 +7,17 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ## [Unreleased]
 
 
+## [0.5.0] - 2026-12-07
+
+### Added
+
+- add storyboard and preview presentation QA (#88)
+- add optional background music workflow (#87)
+
+### Changed
+
+- define Clean Commit issue titles (#86)
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
