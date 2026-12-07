@@ -16,6 +16,7 @@ Inspect representative key frames at the size and orientation viewers will use. 
 - Check contrast, alignment, spacing, hierarchy, and consistent placement across adjacent scenes without forcing them into identical layouts.
 - Leave enough clear space for the presenter, face, captions, graphic, and platform controls. Check portrait safe areas against the intended platform guide.
 - Check that planned movement directs attention and supports the narration rather than distracting from it.
+- Check that the presenter points and looks at the explanatory graphic. Content above or below uses an up or down pose. The presenter does not point or look at their own speech bubble.
 
 Report findings in chat before asking whether the user approves the storyboard. Never run `approve` or claim the storyboard is approved.
 

@@ -144,6 +144,32 @@ def scene_headline(paragraph: str, limit: int = _HEADLINE_WORDS) -> str:
     return headline.rstrip(_DANGLING)
 
 
+def content_pointing_pose(project: dict) -> str:
+    """Point at the default explanatory area, never at the speech bubble."""
+    width = project.get("width", 1920) if isinstance(project, dict) else 1920
+    height = project.get("height", 1080) if isinstance(project, dict) else 1080
+    if type(width) is not int or type(height) is not int or width < 1 or height < 1:
+        width, height = 1920, 1080
+    from .avatar import avatar_box, pointing_direction
+
+    x, y, box_width, box_height = avatar_box((width, height))
+    avatar = {"x": x / width, "y": y / height, "width": box_width / width, "height": box_height / height}
+    try:
+        from .templates import caption_region, scene_stage
+
+        bubble = caption_region(project if isinstance(project, dict) else {}, width, height)
+        if height > width:
+            from .engine import portrait_regions
+
+            target = portrait_regions()["visual"]
+        else:
+            target = scene_stage(width, height, bubble)
+        direction = pointing_direction(avatar, target, bubble=bubble)
+    except ProjectError:
+        return "present"
+    return f"point_{direction}" if direction else "present"
+
+
 def build_storyboard(root: Path) -> dict:
     project = read_json(studio_file(root, "project.json"))
     voice = project_file(root, project["voice"])
@@ -179,12 +205,13 @@ def build_storyboard(root: Path) -> dict:
         right = words[right_first]["start"]
         boundaries.append(round((left + right) / 2, 3))
     boundaries.append(round(duration, 3))
+    pointing = content_pointing_pose(project)
     for index, paragraph in enumerate(paragraphs):
         headline = scene_headline(paragraph)
         scenes.append({
             "start": boundaries[index], "end": boundaries[index + 1],
             "headline": headline, "body": paragraph,
-            "pose": ["idle", "present", "point_right", "celebrate"][index % 4],
+            "pose": ["idle", "present", pointing, "celebrate"][index % 4],
             "emphasis": pick_emphasis_keywords(headline, paragraph),
             "emphasis_at": round(float(words[positions[index][0]]["start"]), 3),
             "asset": None,

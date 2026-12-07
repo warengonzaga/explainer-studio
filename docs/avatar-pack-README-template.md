@@ -11,7 +11,7 @@
 
 ## Included animation frames
 
-This pack follows Explainer Studio Avatar Pack Format v1. It includes talking, pointing, and emotion poses; talking and emotion eye sprites; and talking and emotion mouth sprites. The frame names and image placement are defined in `manifest.json`.
+This pack follows Explainer Studio Avatar Pack Format v2. It includes talking, pointing, and emotion poses; talking and emotion eye sprites; and talking and emotion mouth sprites. Pointing poses and talking eyes include straight `up` and `down` frames. The frame names and image placement are defined in `manifest.json`.
 
 ## Use
 

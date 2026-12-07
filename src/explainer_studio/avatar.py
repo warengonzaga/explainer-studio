@@ -14,14 +14,14 @@ from .common import ProjectError, project_file, read_json, studio_file
 
 POSES = {"idle", "present", "point", "celebrate"}
 MOUTHS = {"rest", "closed", "small", "open", "wide"}
-FORMAT_V1 = {
+FORMAT_V2 = {
     "poses": {
         "talking": {"idle", "present", "like", "thinking", "idea", "celebrate"},
-        "pointing": {"top_left", "left", "bottom_left", "top_right", "right", "bottom_right", "viewer"},
+        "pointing": {"top_left", "left", "bottom_left", "top_right", "right", "bottom_right", "viewer", "up", "down"},
         "emotion": {"smile", "grin", "laugh", "sad", "worried", "surprised", "angry"},
     },
     "eyes": {
-        "talking": {"open", "closed", "top_left", "left", "bottom_left", "top_right", "right", "bottom_right"},
+        "talking": {"open", "closed", "top_left", "left", "bottom_left", "top_right", "right", "bottom_right", "up", "down"},
         "emotion": {"smile", "grin", "laugh", "sad", "worried", "surprised", "angry"},
     },
     "mouth": {
@@ -32,6 +32,16 @@ FORMAT_V1 = {
 
 
 PORTRAIT_AVATAR = {"x": 0.10, "y": 0.58, "width": 0.32, "height": 0.18}
+_AIM = {
+    "right": (1.0, 0.0),
+    "left": (-1.0, 0.0),
+    "up": (0.0, -1.0),
+    "down": (0.0, 1.0),
+    "top_right": (math.sqrt(0.5), -math.sqrt(0.5)),
+    "top_left": (-math.sqrt(0.5), -math.sqrt(0.5)),
+    "bottom_right": (math.sqrt(0.5), math.sqrt(0.5)),
+    "bottom_left": (-math.sqrt(0.5), math.sqrt(0.5)),
+}
 
 
 def avatar_box(size: tuple[int, int]) -> tuple[int, int, int, int]:
@@ -66,9 +76,114 @@ def _bundled_default_pack() -> Path:
     return Path(__file__).resolve().parents[2] / "library" / "avatars" / "emo"
 
 
-def _validate_v1(pack: Path, manifest: dict, *, draft: bool = False) -> dict:
-    if not isinstance(manifest, dict) or type(manifest.get("format_version")) is not int or manifest["format_version"] != 1:
-        raise ProjectError("unsupported avatar pack format_version; expected 1")
+def _box(value, label: str) -> dict[str, float]:
+    if not isinstance(value, dict):
+        raise ProjectError(f"{label} must be an object with x, y, width, and height")
+    box = {}
+    for key in ("x", "y", "width", "height"):
+        number = value.get(key)
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
+            raise ProjectError(f"{label} {key} must be a finite number")
+        box[key] = float(number)
+    if box["width"] <= 0 or box["height"] <= 0:
+        raise ProjectError(f"{label} width and height must be positive")
+    return box
+
+
+def _center(box: dict[str, float]) -> tuple[float, float]:
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _overlap_span(origin: float, length: float, other: float, other_length: float) -> float:
+    return min(origin + length, other + other_length) - max(origin, other)
+
+
+def _center_inside(box: dict[str, float], point: tuple[float, float]) -> bool:
+    x, y = point
+    return box["x"] <= x <= box["x"] + box["width"] and box["y"] <= y <= box["y"] + box["height"]
+
+
+def _coverage(target: dict[str, float], other: dict[str, float]) -> float:
+    overlap_x = _overlap_span(target["x"], target["width"], other["x"], other["width"])
+    overlap_y = _overlap_span(target["y"], target["height"], other["y"], other["height"])
+    if overlap_x <= 0 or overlap_y <= 0:
+        return 0.0
+    return (overlap_x * overlap_y) / (target["width"] * target["height"])
+
+
+def _ray_hits(origin: tuple[float, float], direction: str, box: dict[str, float]) -> bool:
+    """True when the aim from the avatar center reaches the box, including an edge graze."""
+    dx, dy = _AIM[direction]
+    ox, oy = origin
+    pad = 1e-4
+    x0, y0 = box["x"] - pad, box["y"] - pad
+    x1, y1 = box["x"] + box["width"] + pad, box["y"] + box["height"] + pad
+    tmin, tmax = 0.0, 3.0
+    for origin_c, delta, low, high in ((ox, dx, x0, x1), (oy, dy, y0, y1)):
+        if abs(delta) < 1e-9:
+            if origin_c < low or origin_c > high:
+                return False
+            continue
+        first, second = (low - origin_c) / delta, (high - origin_c) / delta
+        if first > second:
+            first, second = second, first
+        tmin, tmax = max(tmin, first), min(tmax, second)
+        if tmin > tmax:
+            return False
+    return tmax >= 0 and tmin <= 3.0
+
+
+def _closest_direction(origin: tuple[float, float], target: tuple[float, float]) -> str:
+    dx, dy = target[0] - origin[0], target[1] - origin[1]
+    length = math.hypot(dx, dy)
+    if length < 1e-6:
+        return "viewer"
+    ux, uy = dx / length, dy / length
+    return max(_AIM, key=lambda name: _AIM[name][0] * ux + _AIM[name][1] * uy)
+
+
+def pointing_direction(avatar: dict, target: dict, bubble: dict | None = None) -> str | None:
+    """Pointing and gaze frame for explanatory content.
+
+    `up` and `down` are used when the content sits above or below the avatar.
+    The character's own speech bubble is never a target. A direction that
+    would pass through that bubble is replaced by one that still reaches the
+    content, with straight vertical frames preferred.
+    """
+    avatar_box = _box(avatar, "avatar")
+    target_box = _box(target, "target")
+    bubble_box = _box(bubble, "bubble") if bubble is not None else None
+    if bubble_box is not None and (
+        _center_inside(bubble_box, _center(target_box)) or _coverage(target_box, bubble_box) >= 0.5
+    ):
+        return None
+    above = target_box["y"] + target_box["height"] <= avatar_box["y"] + 1e-6
+    below = target_box["y"] >= avatar_box["y"] + avatar_box["height"] - 1e-6
+    shares_column = _overlap_span(avatar_box["x"], avatar_box["width"], target_box["x"], target_box["width"]) > 0
+    if above and shares_column:
+        chosen = "up"
+    elif below and shares_column:
+        chosen = "down"
+    else:
+        chosen = _closest_direction(_center(avatar_box), _center(target_box))
+    if bubble_box is None or chosen == "viewer" or not _ray_hits(_center(avatar_box), chosen, bubble_box):
+        return chosen
+    alternatives = [
+        name for name in _AIM
+        if _ray_hits(_center(avatar_box), name, target_box) and not _ray_hits(_center(avatar_box), name, bubble_box)
+    ]
+    if not alternatives:
+        return chosen
+    for name in ("up", "down"):
+        if name in alternatives:
+            return name
+    origin, aim = _center(avatar_box), _center(target_box)
+    return min(alternatives, key=lambda name: -(_AIM[name][0] * (aim[0] - origin[0]) + _AIM[name][1] * (aim[1] - origin[1])))
+
+
+def _validate_v2(pack: Path, manifest: dict, *, draft: bool = False) -> dict:
+    if not isinstance(manifest, dict) or type(manifest.get("format_version")) is not int or manifest["format_version"] != 2:
+        raise ProjectError("unsupported avatar pack format_version; expected 2")
     for field in ("id", "name", "version", "creator", "license"):
         if not isinstance(manifest.get(field), str) or not manifest[field].strip():
             raise ProjectError(f"avatar manifest needs a nonempty {field}")
@@ -86,7 +201,7 @@ def _validate_v1(pack: Path, manifest: dict, *, draft: bool = False) -> dict:
     if not isinstance(sheets, dict):
         raise ProjectError("avatar manifest needs sheets")
     references: list[tuple[str, dict[str, list[int]]]] = []
-    for group, categories in FORMAT_V1.items():
+    for group, categories in FORMAT_V2.items():
         if not isinstance(sheets.get(group), dict):
             raise ProjectError(f"avatar manifest needs sheets.{group}")
         for category, required in categories.items():
@@ -153,9 +268,9 @@ def validate_pack(root: Path, pack_relative: str, *, allow_bundled_legacy: bool 
         raise ProjectError("avatar manifest must not be a symlink")
     manifest = read_json(pack / "manifest.json")
     if isinstance(manifest, dict) and manifest.get("format_version") is not None:
-        return _validate_v1(pack, manifest, draft=draft)
+        return _validate_v2(pack, manifest, draft=draft)
     if not allow_bundled_legacy or pack.resolve() != _bundled_default_pack().resolve():
-        raise ProjectError("legacy avatar pack is unsupported; expected manifest format_version 1")
+        raise ProjectError("legacy avatar pack is unsupported; expected manifest format_version 2")
     return _validate_legacy_pack(pack, manifest)
 
 
@@ -190,7 +305,7 @@ def copy_pack(source: Path, target: Path) -> None:
     if target.exists():
         raise ProjectError(f"avatar pack already exists: {target}")
     target.mkdir(parents=True)
-    if manifest.get("format_version") == 1:
+    if manifest.get("format_version") == 2:
         shutil.copy2(source / "manifest.json", target / "manifest.json")
         references = {
             source / "README.md", source / manifest["license_file"],
@@ -239,8 +354,8 @@ def draw_avatar(
     else:
         pack = _bundled_default_pack()
         manifest = validate_pack(pack.parent, pack.name, allow_bundled_legacy=True)
-    if manifest.get("format_version") == 1:
-        _draw_v1_avatar(canvas, pack, manifest, pose, mouth, t, box, fit_scale)
+    if manifest.get("format_version") == 2:
+        _draw_v2_avatar(canvas, pack, manifest, pose, mouth, t, box, fit_scale)
         return
     _draw_legacy_avatar(canvas, pack, manifest, pose, mouth, t, box, fit_scale)
 
@@ -280,12 +395,15 @@ def _draw_legacy_avatar(
         _mouth(ImageDraw.Draw(canvas), mx, my, sprite.width * float(fit.get("width", manifest.get("mouth_width", .13))) * float(fit.get("scale", 1)), mouth, _hex(project.get("colors", {}).get("ink"), "#12223B"))
 
 
-def _draw_v1_avatar(
+def _draw_v2_avatar(
     canvas: Image.Image, pack: Path, manifest: dict, pose: str, mouth: str, t: float,
     box: tuple[int, int, int, int], fit_scale: float,
 ) -> None:
     if pose.startswith("point_"):
         category, frame = "pointing", pose.removeprefix("point_")
+        if frame not in FORMAT_V2["poses"]["pointing"]:
+            raise ProjectError(f"unsupported pose: {pose}")
+        # Vertical frames stay vertical. Do not fall back to a diagonal gaze.
         gaze = "open" if frame == "viewer" else frame
         expression = None
     elif pose.startswith("emotion_"):
@@ -297,12 +415,14 @@ def _draw_v1_avatar(
     blinking = _is_blinking(t)
     eye_category = "talking" if blinking or not expression else "emotion"
     eye_frame = "closed" if blinking else expression or gaze
+    if eye_frame not in sheet_set["eyes"][eye_category]["frames"]:
+        raise ProjectError(f"avatar pack is missing gaze frame: {eye_frame}")
     entries = [
         (sheet_set["poses"][category], frame, None),
         (sheet_set["eyes"][eye_category], eye_frame, manifest["face"]["eyes"]),
     ]
     mouth_category = "emotion" if expression and mouth == "rest" else "talking"
-    mouth_frame = expression if mouth_category == "emotion" else (mouth if mouth in FORMAT_V1["mouth"]["talking"] else "rest")
+    mouth_frame = expression if mouth_category == "emotion" else (mouth if mouth in FORMAT_V2["mouth"]["talking"] else "rest")
     entries.append((sheet_set["mouth"][mouth_category], mouth_frame, manifest["face"]["mouth"]))
     pose_sheet, pose_rect = entries[0][0], entries[0][0]["frames"][frame]
     x, y, w, h = box
@@ -327,7 +447,7 @@ def _crop_sheet(pack: Path, entry: dict, rect: list[int]) -> Image.Image:
 
 
 def pose_supported(manifest: dict, pose: str) -> bool:
-    if manifest.get("format_version") != 1:
+    if manifest.get("format_version") != 2:
         return pose in POSES | {"point_right", "point_viewer"}
     if pose.startswith("point_"):
         group, name = "pointing", pose.removeprefix("point_")
@@ -354,10 +474,10 @@ def _preview_sheet(root: Path, project: dict, output: Path) -> Path:
         raise ProjectError(f"preview already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     manifest = validate_pack(root, project["avatar_pack"], draft=bool(project.get("avatar_preview_draft"))) if project.get("avatar_pack") else {}
-    if manifest.get("format_version") == 1:
-        rows = [(name, state, 1.0) for name in sorted(FORMAT_V1["poses"]["talking"]) for state in sorted(FORMAT_V1["mouth"]["talking"])]
-        rows += [(f"point_{name}", "rest", 1.0) for name in sorted(FORMAT_V1["poses"]["pointing"])]
-        rows += [(f"emotion_{name}", "rest", 1.0) for name in sorted(FORMAT_V1["poses"]["emotion"])]
+    if manifest.get("format_version") == 2:
+        rows = [(name, state, 1.0) for name in sorted(FORMAT_V2["poses"]["talking"]) for state in sorted(FORMAT_V2["mouth"]["talking"])]
+        rows += [(f"point_{name}", "rest", 1.0) for name in sorted(FORMAT_V2["poses"]["pointing"])]
+        rows += [(f"emotion_{name}", "rest", 1.0) for name in sorted(FORMAT_V2["poses"]["emotion"])]
         rows.append(("idle", "rest", .05))
         cell_w, cell_h, columns = 260, 340, 5
         sheet = Image.new("RGB", (cell_w * columns, cell_h * math.ceil(len(rows) / columns)), "#F6F8FC")

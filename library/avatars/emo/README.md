@@ -1,6 +1,6 @@
 # Emo avatar pack
 
-Emo is a bundled sample avatar pack for Explainer Studio. It follows the v1 avatar pack format, with full-body pose sheets and separate eye and mouth sprite sheets.
+Emo is a bundled sample avatar pack for Explainer Studio. It follows avatar pack format version 2, with full-body pose sheets and separate eye and mouth sprite sheets.
 
 Emo is a chibi screen robot with a compact body, consistent graphite and silver construction, and a flat 2D cartoon finish with clean outlines and simple cel shading. Cyan LED eyes and mouth sprites stay inside its black screen. Talking eyes use solid cyan shapes without inner dots. Horizontal gaze uses level eyes with a slight size difference toward the pointing direction. Diagonal gaze uses a subtle vertical offset close to the neutral eye line.
 
@@ -9,9 +9,10 @@ Emo is a chibi screen robot with a compact body, consistent graphite and silver 
 ## Contents
 
 - `poses/talking.png`: idle, present, like, thinking, idea, and celebrate.
-- `poses/pointing.png`: seven directional pointing poses, including viewer-facing.
+- `poses/pointing.png`: directional pointing poses, including viewer-facing, straight up, and straight down.
 - `poses/emotion.png`: smile, grin, laugh, sad, worried, surprised, and angry.
-- `eyes/talking.png` and `eyes/emotion.png`: gaze, blink, and matching expressions.
+- `eyes/talking.png`: open, closed, diagonal and horizontal gaze, plus straight up and down.
+- `eyes/emotion.png`: matching expressions.
 - `mouth/talking.png` and `mouth/emotion.png`: lip-sync and matching expression shapes.
 
 ## Use
