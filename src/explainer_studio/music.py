@@ -49,13 +49,19 @@ def attach_music(
         raise ProjectError("music source URL must use https")
 
     relative = Path("assets") / "music" / source.name
-    target = project_file(root, relative.as_posix())
-    for parent in (root / "assets", root / "assets" / "music"):
-        if parent.is_symlink():
+    assets_dir = root / "assets"
+    music_dir = assets_dir / "music"
+    for directory in (assets_dir, music_dir):
+        if directory.is_symlink():
             raise ProjectError("music asset directories must not be symlinks")
+        directory.mkdir(exist_ok=True)
+        if directory.is_symlink() or not directory.is_dir():
+            raise ProjectError("music asset directories must be real directories")
+    target = project_file(root, relative.as_posix())
+    if source == target or source.is_relative_to(music_dir.resolve()):
+        raise ProjectError("music source must be outside the project's music directory")
     if target.exists() or target.is_symlink():
         raise ProjectError(f"music file already exists in project: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
     fd, staged_name = tempfile.mkstemp(prefix=".project-music-", dir=project_path.parent)
     os.close(fd)
     staged_project = Path(staged_name)

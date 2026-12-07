@@ -65,6 +65,28 @@ class BackgroundMusicTest(unittest.TestCase):
             self.attach()
         self.assertEqual((self.root / "assets" / "music" / "Bed.wav").read_bytes(), b"audio bytes")
 
+    def test_rejects_music_source_from_the_project_music_directory(self):
+        music_dir = self.root / "assets" / "music"
+        music_dir.mkdir(parents=True)
+        source = music_dir / "existing.wav"
+        source.write_bytes(b"existing audio")
+
+        with self.assertRaisesRegex(ProjectError, "source must be outside"):
+            attach_music(
+                self.root, source, source_name="user-supplied", license_or_plan="unknown",
+                usage_limits="unknown", intended_use="personal video",
+            )
+        self.assertEqual(source.read_bytes(), b"existing audio")
+
+    def test_rejects_symlinked_music_directory_without_writing_outside_project(self):
+        outside = Path(self.temp.name) / "outside"
+        outside.mkdir()
+        (self.root / "assets").symlink_to(outside, target_is_directory=True)
+
+        with self.assertRaisesRegex(ProjectError, "must not be symlinks"):
+            self.attach()
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_requires_rights_metadata_and_https_source_url(self):
         with self.assertRaisesRegex(ProjectError, "usage limits is required"):
             self.attach(usage_limits=" ")
