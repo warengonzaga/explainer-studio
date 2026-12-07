@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Explainer Studio — small icon</title>
+  <style>@media (prefers-color-scheme: dark) { path { fill: #BEB0FF; } }</style>
+  <path fill="#573DE5" fill-rule="evenodd" d="M48 16H208Q240 16 240 48V64H208V96H240V160H208V192H240V208Q240 240 208 240H48Q16 240 16 208V192H48V160H16V96H48V64H16V48Q16 16 48 16Z
+  M96 64H192L160 96H96V112H176L144 144H96V160H192L160 192H96Q64 192 64 160V96Q64 64 96 64Z"/>
+</svg>
