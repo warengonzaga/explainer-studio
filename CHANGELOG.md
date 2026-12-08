@@ -7,6 +7,18 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ## [Unreleased]
 
 
+## [0.6.0] - 2026-12-08
+
+### Added
+
+- add explainer studio logo kit (#90)
+
+### Changed
+
+- clarify avatar format in README (#95)
+- replace old Waren pack artwork (#94)
+- update explainer studio banner (#91)
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
