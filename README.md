@@ -1,4 +1,4 @@
-![Explainer Studio — Make explainer videos from chat](https://ghrb.waren.build/render/banner?header=Explainer%20Studio&subheader=Make%20explainer%20videos%20from%20chat&bg=101827-243b53&color=FFFFFF&stats=false)
+![Explainer Studio — Make explainer videos from chat](https://ghrb.waren.build/render/banner?header=%21%5Bicon%20src%3D%22https%3A%2F%2Fraw.githubusercontent.com%2Fwarengonzaga%2Fexplainer-studio%2F3c4f7b0b9f34b5776c5fa0aac59de0558adb1467%2Fassets%2Fbrand%2Fmasters%2Fsymbol-dark-256.png%22%20w%3D%22125%25%22%5D%20Explainer%20Studio&subheader=Make%20explainer%20videos%20from%20chat&bg=211838-573DE5&color=F9F7FF&stats=false)
 
 ## 🎬 Overview
 
@@ -92,7 +92,7 @@ For local plugin development, Claude Code also supports `claude --plugin-dir <pa
 
 Choose a narration recording file you provide, or a connected provider capability for ElevenLabs, Higgsfield, or Suno. Setup lets you save a preferred source or ask each time. Provider availability depends on the active Codex or Claude Code host; accounts and credits are managed by those services. Studio does not store provider API keys. Local text-to-speech is not supported yet. No voice clone is required.
 
-Use the bundled **Emo** robot avatar by default, choose the **Waren** sample avatar, or install a sprite pack you own. The free sample packs are in [`library/avatars`](library/avatars) and each includes an MIT license. Emo includes four poses, matching blink frames, and five screen-mouth states. Waren is based on the creator's supplied avatar references and includes four poses and five mouth states. See the [avatar pack guide](skills/avatar/references/pack.md) for manifest and image requirements. Rendering and avatar previews run locally.
+Use the bundled **Emo** avatar by default, choose the **Waren** pack, or install your own sprite pack. Both bundled packs are in [`library/avatars`](library/avatars) and include MIT licenses. They use Avatar Pack Format v2, which requires up and down gaze and pointing frames alongside talking and emotion sprites. See the [avatar pack guide](skills/avatar/references/pack.md) for manifest and image requirements. Rendering and previews run locally.
 
 ## 🧭 Workflow
 
