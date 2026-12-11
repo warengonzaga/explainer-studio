@@ -39,7 +39,7 @@ class AvatarExportTest(unittest.TestCase):
         (self.data / "words.json").write_text(json.dumps([{"text": "hello", "start": 0, "end": 0.5}]), encoding="utf-8")
         (self.target / "meta.json").write_text("{}", encoding="utf-8")
         (self.target / "timeline.json").write_text("{}", encoding="utf-8")
-        self.keys = [("idle", "rest", False)] * 15 + [("idle", "open", False)] * 15
+        self.keys = [("idle", None, "rest", False)] * 15 + [("idle", None, "open", False)] * 15
         self.patches = [
             patch("explainer_studio.avatar_export.probe_duration", return_value=1.0),
             patch("explainer_studio.avatar_export.validate_storyboard"),
@@ -91,6 +91,33 @@ class AvatarExportTest(unittest.TestCase):
         self.assertEqual(timing["sprite_scale"], 1.0)
         self.assertEqual(timing["sprite_size"], {"width": box[2], "height": box[3]})
         self.assertEqual(self.mocks[6].call_count, 2)  # identical sprite files share one registered AIVEE asset
+
+    def test_export_preserves_timed_gaze_and_body_states_in_native_intervals(self):
+        self.keys = (
+            [("idle", None, "small", False)] * 5
+            + [("idle", "left", "small", False)] * 5
+            + [("idle", None, "small", False)] * 5
+            + [("point_right", "right", "small", False)] * 5
+            + [("idle", None, "small", False)] * 10
+        )
+        self.mocks[4].return_value = self.keys
+        output = self.root / "native-directions"
+        output.mkdir()
+        (output / "meta.json").write_text("{}", encoding="utf-8")
+        (output / "timeline.json").write_text("{}", encoding="utf-8")
+
+        result = export_avatar(self.source, output, {})
+        timing = json.loads((Path(result["output"]) / "timing.json").read_text(encoding="utf-8"))
+        intervals = timing["intervals"]
+
+        self.assertEqual(intervals[0]["start"], 0)
+        self.assertEqual(intervals[0]["pose"], "idle")
+        self.assertIsNone(intervals[0]["gaze"])
+        gaze_hold = next(item for item in intervals if item["gaze"] == "left")
+        self.assertEqual((gaze_hold["start"], gaze_hold["end"], gaze_hold["pose"]), (5 / 30, 10 / 30, "idle"))
+        reveal = next(item for item in intervals if item["pose"] == "point_right")
+        self.assertEqual((reveal["gaze"], reveal["start"], reveal["end"]), ("right", 15 / 30, 20 / 30))
+        self.assertTrue(all(item["asset_path"] for item in intervals))
 
     def test_export_scale_changes_sprite_pixels_without_moving_placement(self):
         unscaled = export_avatar(self.source, self.target, {})

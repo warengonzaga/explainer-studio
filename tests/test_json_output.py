@@ -216,7 +216,10 @@ class JsonOutputTest(unittest.TestCase):
         board = {
             "version": 1, "approved": True,
             "approval_hash": "stale",
-            "scenes": [{"start": 0, "end": 1, "headline": "Hello"}],
+            "scenes": [{
+                "start": 0, "end": 1, "headline": "Hello",
+                "direction_cues": [{"target": "question card", "start": 0.1, "end": 0.3, "gaze": "left"}],
+            }],
             "source": {"script_sha256": file_hash(data / "script.txt"), "voice_sha256": file_hash(voice), "words_sha256": file_hash(words)},
         }
         (data / "storyboard.json").write_text(json.dumps(board), encoding="utf-8")
@@ -232,6 +235,10 @@ class JsonOutputTest(unittest.TestCase):
             self.assertNotIn("approval_hash", updated)
             self.assertEqual(updated["scenes"][0]["composition_sha256"], scene_composition_hash(html))
             validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0]["end"] = 1.1
+            with self.assertRaisesRegex(ProjectError, "within the scene"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0]["end"] = 0.3
             (composition_dir / "shape.svg").write_text("<svg><circle/></svg>", encoding="utf-8")
             with self.assertRaisesRegex(ProjectError, "composition is missing or changed"):
                 validate_storyboard(root, updated, 1)

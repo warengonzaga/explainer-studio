@@ -120,7 +120,36 @@ class EngineTimelineTest(unittest.TestCase):
         self.assertEqual(phonetic.call_args.kwargs["rate"], 30)
         loudness.assert_called_once_with(root / "voice.wav", 30, 1.0)
         self.assertEqual(len(keys), 30)
-        self.assertTrue(all(mouth == "small" for _pose, mouth, _blink in keys))
+        self.assertTrue(all(mouth == "small" for _pose, _gaze, mouth, _blink in keys))
+
+    def test_timed_direction_cues_sample_body_and_gaze_and_return_to_base(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "voice.wav").write_bytes(b"voice")
+            board = {"scenes": [{
+                "start": 0, "end": 3, "pose": "idle",
+                "direction_cues": [
+                    {"target": "question", "start": 0.5, "end": 1, "gaze": "left"},
+                    {"target": "reveal", "start": 1.5, "end": 2, "pose": "point_right", "gaze": "right"},
+                ],
+            }]}
+            with patch("explainer_studio.engine.phonetic_mouth_track", return_value=None), patch(
+                "explainer_studio.engine.mouth_track", return_value=["small"] * 30,
+            ):
+                keys = avatar_keyframes(
+                    root, {"voice": "voice.wav"}, board, {}, 3, 10, root,
+                )
+
+        self.assertEqual(keys[4][:3], ("idle", None, "small"))
+        self.assertEqual(keys[5][:3], ("idle", "left", "small"))
+        self.assertEqual(keys[9][:3], ("idle", "left", "small"))
+        self.assertEqual(keys[10][:3], ("idle", None, "small"))
+        self.assertEqual(keys[15][:3], ("point_right", "right", "small"))
+        self.assertEqual(keys[19][:3], ("point_right", "right", "small"))
+        self.assertEqual(keys[20][:3], ("idle", None, "small"))
+        intervals = avatar_intervals(keys, 10, 3)
+        self.assertTrue(any(item.get("gaze") == "left" and item["start"] == 0.5 for item in intervals))
+        self.assertTrue(any(item["pose"] == "point_right" and item.get("gaze") == "right" for item in intervals))
 
     def test_phonetic_adapter_converts_audio_and_maps_rhubarb_json(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -219,7 +248,7 @@ class EngineTimelineTest(unittest.TestCase):
             ), patch("explainer_studio.engine.validate_words"), patch(
                 "explainer_studio.engine.resolve_aivee", return_value=(["node", "aivee"], str(root)),
             ), patch(
-                "explainer_studio.engine.avatar_keyframes", return_value=[("idle", "rest", False)],
+                "explainer_studio.engine.avatar_keyframes", return_value=[("idle", None, "rest", False)],
             ), patch("explainer_studio.avatar.draw_avatar"), patch(
                 "explainer_studio.engine._engine_cli", side_effect=engine_cli,
             ), patch(
@@ -283,7 +312,7 @@ class EngineTimelineTest(unittest.TestCase):
             ), patch("explainer_studio.engine.validate_words"), patch(
                 "explainer_studio.engine.resolve_aivee", return_value=(["node", "aivee"], str(root)),
             ), patch(
-                "explainer_studio.engine.avatar_keyframes", return_value=[("idle", "rest", False)],
+                "explainer_studio.engine.avatar_keyframes", return_value=[("idle", None, "rest", False)],
             ), patch("explainer_studio.avatar.draw_avatar"), patch(
                 "explainer_studio.engine._engine_cli", return_value=json.dumps({"assets": []}),
             ):

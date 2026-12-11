@@ -344,7 +344,7 @@ def _fit_sprite(image: Image.Image, width: int, height: int, fit_scale: float = 
 
 def draw_avatar(
     canvas: Image.Image, root: Path, project: dict, pose: str, mouth: str, t: float,
-    box: tuple[int, int, int, int], *, fit_scale: float = 1.0,
+    box: tuple[int, int, int, int], *, fit_scale: float = 1.0, gaze: str | None = None,
 ) -> None:
     pack_relative = project.get("avatar_pack")
     if pack_relative:
@@ -355,8 +355,10 @@ def draw_avatar(
         pack = _bundled_default_pack()
         manifest = validate_pack(pack.parent, pack.name, allow_bundled_legacy=True)
     if manifest.get("format_version") == 2:
-        _draw_v2_avatar(canvas, pack, manifest, pose, mouth, t, box, fit_scale)
+        _draw_v2_avatar(canvas, pack, manifest, pose, mouth, t, box, fit_scale, gaze)
         return
+    if gaze is not None:
+        raise ProjectError("gaze direction cues require a version 2 avatar pack")
     _draw_legacy_avatar(canvas, pack, manifest, pose, mouth, t, box, fit_scale)
 
 
@@ -397,7 +399,7 @@ def _draw_legacy_avatar(
 
 def _draw_v2_avatar(
     canvas: Image.Image, pack: Path, manifest: dict, pose: str, mouth: str, t: float,
-    box: tuple[int, int, int, int], fit_scale: float,
+    box: tuple[int, int, int, int], fit_scale: float, gaze_override: str | None = None,
 ) -> None:
     if pose.startswith("point_"):
         category, frame = "pointing", pose.removeprefix("point_")
@@ -411,9 +413,11 @@ def _draw_v2_avatar(
         gaze, expression = frame, frame
     else:
         category, frame, gaze, expression = "talking", pose, "open", None
+    if gaze_override is not None:
+        gaze = "open" if gaze_override == "viewer" else gaze_override
     sheet_set = manifest["sheets"]
     blinking = _is_blinking(t)
-    eye_category = "talking" if blinking or not expression else "emotion"
+    eye_category = "talking" if blinking or not expression or gaze_override is not None else "emotion"
     eye_frame = "closed" if blinking else expression or gaze
     if eye_frame not in sheet_set["eyes"][eye_category]["frames"]:
         raise ProjectError(f"avatar pack is missing gaze frame: {eye_frame}")
@@ -456,6 +460,48 @@ def pose_supported(manifest: dict, pose: str) -> bool:
     else:
         group, name = "talking", pose
     return name in manifest["sheets"]["poses"][group]["frames"]
+
+
+def validate_direction_cues(scene: dict, scene_number: int, duration: float, manifest: dict) -> None:
+    """Validate scene-relative direction cues against time bounds and the selected pack."""
+    cues = scene.get("direction_cues", [])
+    if not isinstance(cues, list):
+        raise ProjectError(f"scene {scene_number} direction_cues must be an array")
+    previous_end = -1.0
+    allowed_fields = {"target", "start", "end", "pose", "gaze"}
+    gaze_names = FORMAT_V2["eyes"]["talking"] - {"closed"}
+    for cue_index, cue in enumerate(cues, start=1):
+        prefix = f"scene {scene_number} direction cue {cue_index}"
+        if not isinstance(cue, dict):
+            raise ProjectError(f"{prefix} must be an object")
+        extra = sorted(set(cue) - allowed_fields)
+        if extra:
+            raise ProjectError(f"{prefix} has unknown fields: {', '.join(extra)}")
+        target = cue.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ProjectError(f"{prefix} needs a target")
+        try:
+            start, end = cue["start"], cue["end"]
+        except KeyError as exc:
+            raise ProjectError(f"{prefix} needs start and end") from exc
+        if (isinstance(start, bool) or not isinstance(start, (int, float)) or not math.isfinite(start)
+                or isinstance(end, bool) or not isinstance(end, (int, float)) or not math.isfinite(end)
+                or start < 0 or end <= start or end > duration + 1e-6):
+            raise ProjectError(f"{prefix} start and end must be ordered scene-relative times within the scene")
+        if start < previous_end - 1e-9:
+            raise ProjectError(f"{prefix} overlaps or is out of order")
+        previous_end = float(end)
+        pose = cue.get("pose")
+        gaze = cue.get("gaze")
+        if pose is None and gaze is None:
+            raise ProjectError(f"{prefix} needs a body pose or gaze override")
+        if pose is not None and (not isinstance(pose, str) or not pose_supported(manifest, pose)):
+            raise ProjectError(f"{prefix} has an unsupported body pose: {pose}")
+        if gaze is not None:
+            if manifest.get("format_version") != 2:
+                raise ProjectError(f"{prefix} gaze overrides require a version 2 avatar pack")
+            if not isinstance(gaze, str) or gaze not in gaze_names | {"viewer"}:
+                raise ProjectError(f"{prefix} has an unsupported gaze direction: {gaze}")
 
 
 def preview_avatar(root: Path, output: Path) -> Path:

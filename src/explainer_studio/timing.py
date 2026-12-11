@@ -232,9 +232,13 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
     if not isinstance(board, dict) or board.get("version") != 1 or not isinstance(board.get("scenes"), list) or not board["scenes"]:
         raise ProjectError("storyboard.json needs version 1 and a nonempty scenes array")
     project = read_json(studio_file(root, "project.json"))
-    from .avatar import pose_supported, validate_pack
+    from .avatar import _bundled_default_pack, pose_supported, validate_direction_cues, validate_pack
 
-    avatar_manifest = validate_pack(root, project["avatar_pack"]) if project.get("avatar_pack") else None
+    if project.get("avatar_pack"):
+        avatar_manifest = validate_pack(root, project["avatar_pack"])
+    else:
+        default_pack = _bundled_default_pack()
+        avatar_manifest = validate_pack(default_pack.parent, default_pack.name, allow_bundled_legacy=True)
     voice = project_file(root, project["voice"])
     if duration is None:
         duration = probe_duration(voice)
@@ -267,6 +271,7 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
         if (not math.isfinite(start) or not math.isfinite(end) or start < 0 or abs(start - previous) > 0.02
                 or end <= start or end > duration + 0.05):
             raise ProjectError(f"scene {index + 1} has a gap, overlap, or invalid duration")
+        validate_direction_cues(scene, index + 1, end - start, avatar_manifest)
         if not isinstance(scene.get("headline"), str) or not scene["headline"].strip():
             raise ProjectError(f"scene {index + 1} needs a headline")
         if scene.get("asset") is not None:

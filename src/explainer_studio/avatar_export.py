@@ -115,16 +115,17 @@ def export_avatar(source: Path, target: Path, profile: dict, *, scale: float = 1
         sprite_width = max(1, round(box[2] * scale))
         sprite_height = max(1, round(box[3] * scale))
         sprite_records = {}
-        for index, (pose, mouth, blink) in enumerate(sorted(set(keys)), start=1):
+        ordered_states = sorted(set(keys), key=lambda state: (state[0], state[1] or "", state[2], state[3]))
+        for index, (pose, gaze, mouth, blink) in enumerate(ordered_states, start=1):
             image_name = f"avatar-{index:03d}.png"
             image_path = sprites_dir / image_name
             image = Image.new("RGBA", (sprite_width, sprite_height), (0, 0, 0, 0))
             draw_avatar(
                 image, source, project, pose, mouth, 0.05 if blink else 1.0,
-                (0, 0, sprite_width, sprite_height), fit_scale=scale,
+                (0, 0, sprite_width, sprite_height), fit_scale=scale, gaze=gaze,
             )
             image.save(image_path)
-            sprite_records[(pose, mouth, blink)] = {"file": f"sprites/{image_name}", "asset_id": None, "asset_path": None}
+            sprite_records[(pose, gaze, mouth, blink)] = {"file": f"sprites/{image_name}", "asset_id": None, "asset_path": None}
 
         registered = list_project_assets(target).get("assets", [])
         if not isinstance(registered, list):
@@ -158,7 +159,7 @@ def export_avatar(source: Path, target: Path, profile: dict, *, scale: float = 1
             record["asset_path"] = register_or_reuse(sprite_path, asset_id)
 
         for interval in intervals:
-            key = (interval["pose"], interval["mouth"], interval["blink"])
+            key = (interval["pose"], interval["gaze"], interval["mouth"], interval["blink"])
             interval.update(sprite_records[key])
 
         timing = {
@@ -176,7 +177,7 @@ def export_avatar(source: Path, target: Path, profile: dict, *, scale: float = 1
         write_json(output / "timing.json", timing)
         (output / "README.md").write_text(
             "# Explainer Studio avatar export\n\n"
-            "This folder contains transparent avatar state sprites, their timed pose/mouth/blink intervals, "
+            "This folder contains transparent avatar state sprites, their timed pose/gaze/mouth/blink intervals, "
             "the source word timings, and a copy of the narration. The narration and PNG states are also registered "
             "with AIVEE; use each interval's `asset_path` in a native scene and switch states at `start`/`end`.\n\n"
             "`timing.json` is the source of truth. Times are seconds from the beginning of the narration. "

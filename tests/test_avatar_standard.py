@@ -7,7 +7,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import explainer_studio.avatar as avatar
-from explainer_studio.avatar import FORMAT_V2, draw_avatar, pointing_direction, validate_pack
+from explainer_studio.avatar import FORMAT_V2, draw_avatar, pointing_direction, validate_direction_cues, validate_pack
 from explainer_studio.common import ProjectError
 from explainer_studio.timing import content_pointing_pose
 
@@ -79,6 +79,57 @@ class AvatarStandardTest(unittest.TestCase):
                 call.args[1]["path"] == "eyes/talking.png" and call.args[2] == closed_eyes
                 for call in crop_sheet.call_args_list
             ))
+
+    def test_gaze_override_changes_only_eyes_and_preserves_body_pose(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest = validate_pack(pack.parent, pack.name)
+            rendered = []
+            for gaze in ("up", "right", "viewer"):
+                canvas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+                with patch("explainer_studio.avatar._crop_sheet", wraps=avatar._crop_sheet) as crop_sheet:
+                    draw_avatar(canvas, pack.parent, {"avatar_pack": "sample"}, "idle", "small", 1.0,
+                                (0, 0, 200, 200), gaze=gaze)
+                rendered.append(crop_sheet.call_args_list)
+
+            for calls in rendered:
+                pose = next(call for call in calls if call.args[1]["path"] == "poses/talking.png")
+                self.assertEqual(pose.args[2], manifest["sheets"]["poses"]["talking"]["frames"]["idle"])
+            eyes = [next(call for call in calls if call.args[1]["path"] == "eyes/talking.png") for calls in rendered]
+            self.assertEqual(eyes[0].args[2], manifest["sheets"]["eyes"]["talking"]["frames"]["up"])
+            self.assertEqual(eyes[1].args[2], manifest["sheets"]["eyes"]["talking"]["frames"]["right"])
+            self.assertEqual(eyes[2].args[2], manifest["sheets"]["eyes"]["talking"]["frames"]["open"])
+
+    def test_direction_cue_validation_checks_range_overlap_and_pack_support(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest = validate_pack(pack.parent, pack.name)
+            valid = {"direction_cues": [
+                {"target": "question", "start": 0.2, "end": 0.5, "gaze": "left"},
+                {"target": "reveal", "start": 0.5, "end": 1.0, "pose": "point_right", "gaze": "right"},
+            ]}
+            validate_direction_cues(valid, 1, 1.0, manifest)
+            with self.assertRaisesRegex(ProjectError, "overlaps or is out of order"):
+                validate_direction_cues({"direction_cues": [
+                    {"target": "first", "start": 0, "end": 0.6, "gaze": "left"},
+                    {"target": "second", "start": 0.5, "end": 0.8, "gaze": "right"},
+                ]}, 1, 1.0, manifest)
+            with self.assertRaisesRegex(ProjectError, "within the scene"):
+                validate_direction_cues({"direction_cues": [
+                    {"target": "outside", "start": 0.8, "end": 1.1, "gaze": "right"},
+                ]}, 1, 1.0, manifest)
+            with self.assertRaisesRegex(ProjectError, "unsupported gaze direction"):
+                validate_direction_cues({"direction_cues": [
+                    {"target": "unsupported", "start": 0.1, "end": 0.5, "gaze": "behind"},
+                ]}, 1, 1.0, manifest)
+            with self.assertRaisesRegex(ProjectError, "unsupported body pose"):
+                validate_direction_cues({"direction_cues": [
+                    {"target": "unsupported", "start": 0.1, "end": 0.5, "pose": "point_sideways"},
+                ]}, 1, 1.0, manifest)
+            with self.assertRaisesRegex(ProjectError, "version 2 avatar pack"):
+                validate_direction_cues({"direction_cues": [
+                    {"target": "legacy", "start": 0.1, "end": 0.5, "gaze": "left"},
+                ]}, 1, 1.0, {"format_version": 1, "poses": {"idle": "idle.png"}})
 
     def test_schema_frame_names_match_runtime_format(self):
         schema = json.loads((Path(__file__).parents[1] / "docs/avatar-pack.schema.json").read_text(encoding="utf-8"))
