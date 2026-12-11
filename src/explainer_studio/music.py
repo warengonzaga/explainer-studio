@@ -10,6 +10,65 @@ from pathlib import Path
 from .common import ProjectError, project_file, read_json, studio_data, write_json
 
 _AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".flac", ".ogg"}
+_CATALOG_FIELDS = {
+    "file", "purpose_tags", "title", "source", "source_url", "license_or_plan",
+    "usage_limits", "attribution",
+}
+
+
+def search_catalog(catalog_path: Path, purpose: str | None = None) -> list[dict]:
+    """Find local music catalog entries by purpose and report whether their file is available."""
+    catalog_path = catalog_path.expanduser()
+    if catalog_path.is_symlink():
+        raise ProjectError("music catalog must not be a symlink")
+    catalog_path = catalog_path.resolve()
+    if not catalog_path.is_file():
+        raise ProjectError(f"music catalog not found: {catalog_path}")
+    document = read_json(catalog_path)
+    if not isinstance(document, dict) or document.get("format_version") != 1:
+        raise ProjectError("music catalog needs format_version 1")
+    tracks = document.get("tracks")
+    if not isinstance(tracks, dict):
+        raise ProjectError("music catalog needs a tracks object keyed by track ID")
+    query = purpose.strip().casefold() if isinstance(purpose, str) else ""
+    results = []
+    for track_id, entry in sorted(tracks.items()):
+        if not isinstance(track_id, str) or not track_id.strip() or not isinstance(entry, dict):
+            raise ProjectError("music catalog track IDs must map to objects")
+        unknown = sorted(set(entry) - _CATALOG_FIELDS)
+        if unknown:
+            raise ProjectError(f"music catalog track {track_id} has unknown fields: {', '.join(unknown)}")
+        tags = entry.get("purpose_tags")
+        if not isinstance(tags, list) or not tags or any(not isinstance(tag, str) or not tag.strip() for tag in tags):
+            raise ProjectError(f"music catalog track {track_id} needs nonempty purpose_tags")
+        if query and not any(query in tag.casefold() for tag in tags):
+            continue
+        for field in ("file", "source", "license_or_plan", "usage_limits"):
+            value = entry.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ProjectError(f"music catalog track {track_id} needs {field}")
+        source_url = entry.get("source_url")
+        if source_url and (not isinstance(source_url, str) or not source_url.startswith("https://")):
+            raise ProjectError(f"music catalog track {track_id} source_url must use https")
+        audio_path = Path(entry["file"]).expanduser()
+        if not audio_path.is_absolute():
+            audio_path = catalog_path.parent / audio_path
+        audio_path = audio_path.resolve()
+        if audio_path.suffix.lower() not in _AUDIO_EXTENSIONS:
+            raise ProjectError(f"music catalog track {track_id} file must be MP3, WAV, M4A, FLAC, or OGG")
+        results.append({
+            "id": track_id,
+            "purpose_tags": tags,
+            "file": str(audio_path),
+            "available": audio_path.is_file(),
+            "title": entry.get("title") or audio_path.stem,
+            "source": entry["source"],
+            "source_url": source_url,
+            "license_or_plan": entry["license_or_plan"],
+            "usage_limits": entry["usage_limits"],
+            "attribution": entry.get("attribution"),
+        })
+    return results
 
 
 def attach_music(
