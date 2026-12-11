@@ -33,9 +33,15 @@ Use `explainer check` and AIVEE QA outputs as technical evidence. Do not repeat 
 
 ## Findings format
 
-For each issue, report:
+Give each finding a stable ID (`F-01`, `F-02`, …) and keep it when the finding is rechecked. Record the reviewed artifact revision (storyboard revision/hash when available, otherwise the dated board or render identifier) so a later inspection can be tied to the exact material. For each issue, report:
 
-`scene/frame/time | severity (high, medium, low) | type (technical or editorial) | visible evidence | specific fix`
+`ID | artifact revision | scene/frame/time | severity (high, medium, low) | type (technical or editorial) | original visible or audible evidence | specific fix | status (open, resolved, limitation)`
+
+On recheck, append a dated entry to the same finding rather than replacing its original evidence:
+
+`recheck date | revised artifact actually inspected (board/preview/final path or identifier) | affected timestamp and adjacent transition inspected | observed result | outcome (open, resolved, limitation)`
+
+Keep a finding **open** when a still or corrected board looks fixed but the corresponding motion or delivered encode was not checked, or the problem remains in any inspected version. Mark it **resolved** only after inspecting the revised board and the actual encoded output at the affected moment; note the files/identifiers and times. Mark **limitation** only when the creator accepts a specific remaining issue. Inspect the affected moment and nearby entrance, hold, or exit as appropriate. Use `stills --at` to capture the exact frames and play the preview/final through the transition. Recheck phone-size space, bubble stability, crop, label legibility, and VO clarity where affected. The creator decides whether to accept the limitation or approve delivery.
 
 Tie every recommendation to what is visible or audible. List automated failures separately from editorial recommendations. If no issues are found, state which materials and moments were inspected and note any unavailable evidence.
 
