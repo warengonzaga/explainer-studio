@@ -9,7 +9,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from bisect import bisect_right
 from pathlib import Path
 from uuid import uuid4
 
@@ -23,6 +22,7 @@ from .captions import (
     font_stack,
 )
 from .common import ProjectError, file_hash, probe_duration, project_file, read_json, studio_data, studio_home, write_json
+from .sampling import direction_cue_is_active, emitted_frame_count, emitted_frame_time, scene_index_at_time
 from .timing import storyboard_hash, validate_storyboard, validate_words
 
 
@@ -184,7 +184,7 @@ def _verify_aivee(command: list[str]) -> bool:
         return False
 
 
-def avatar_intervals(keys: list[tuple[str, str, bool]], fps: int, duration: float) -> list[dict]:
+def avatar_intervals(keys: list[tuple[str, str | None, str, bool]], fps: int, duration: float) -> list[dict]:
     intervals = []
     start = 0
     for index in range(1, len(keys) + 1):
@@ -193,13 +193,18 @@ def avatar_intervals(keys: list[tuple[str, str, bool]], fps: int, duration: floa
         end = min(duration, index / fps)
         begin = start / fps
         if end > begin:
-            pose, mouth, blink = keys[start]
-            intervals.append({"pose": pose, "mouth": mouth, "blink": blink, "start": begin, "end": end})
+            state = keys[start]
+            pose, gaze, mouth, blink = state
+            intervals.append({"pose": pose, "gaze": gaze, "mouth": mouth, "blink": blink, "start": begin, "end": end})
         start = index
     return intervals
 
 
-def avatar_keyframes(root: Path, project: dict, board: dict, profile: dict, duration: float, fps: int, work_dir: Path) -> list[tuple[str, str, bool]]:
+def _avatar_state_id(pose: str, gaze: str | None, mouth: str, blinking: bool) -> str:
+    return f"avatar-{pose}-{gaze or 'base'}-{mouth}-{'blink' if blinking else 'open'}"
+
+
+def avatar_keyframes(root: Path, project: dict, board: dict, profile: dict, duration: float, fps: int, work_dir: Path) -> list[tuple[str, str | None, str, bool]]:
     """Build the per-frame avatar states shared by rendering and export."""
     from .avatar import _is_blinking
 
@@ -212,11 +217,22 @@ def avatar_keyframes(root: Path, project: dict, board: dict, profile: dict, dura
         voice, duration, work_dir, profile.get("rhubarb_path"), rate=fps,
     ) or mouth_track(voice, fps, duration)
     keys = []
-    for frame in range(math.ceil(duration * fps)):
-        time = min(duration - 1e-6, frame / fps)
-        scene_index = min(len(scenes) - 1, bisect_right(ends, time))
+    for frame in range(emitted_frame_count(duration, fps)):
+        time = emitted_frame_time(frame, duration, fps)
+        scene_index = scene_index_at_time(ends, time)
         mouth = states[min(frame, len(states) - 1)] if states else "rest"
-        keys.append((scenes[scene_index].get("pose", "idle"), mouth, _is_blinking(time)))
+        scene = scenes[scene_index]
+        pose = scene.get("pose", "idle")
+        gaze = None
+        relative_time = time - float(scene.get("start", 0))
+        for cue in scene.get("direction_cues", []):
+            if direction_cue_is_active(cue, relative_time):
+                cue_pose = cue.get("pose")
+                if cue_pose is not None:
+                    pose = cue_pose
+                gaze = cue.get("gaze")
+                break
+        keys.append((pose, gaze, mouth, _is_blinking(time)))
     return keys
 
 
@@ -487,14 +503,16 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
         if portrait:
             ax, ay, aw, ah = avatar_box(size)
             _check_reels_box(ax / width, ay / height, aw / width, ah / height, "avatar")
-        for pose, mouth, blinking in {key for key in keys}:
+        ordered_states = sorted(set(keys), key=lambda state: (state[0], state[1] or "", state[2], state[3]))
+        for pose, gaze, mouth, blinking in ordered_states:
             time = 0.05 if blinking else 1.0
-            filename = f"avatar-{pose}-{mouth}-{'blink' if blinking else 'open'}.png"
+            asset_id = _avatar_state_id(pose, gaze, mouth, blinking)
+            filename = f"{asset_id}.png"
             sprite = Image.new("RGBA", size, (0, 0, 0, 0))
-            draw_avatar(sprite, root, project, pose, mouth, time, avatar_box(size))
+            draw_avatar(sprite, root, project, pose, mouth, time, avatar_box(size), gaze=gaze)
             path = temporary / filename
             sprite.save(path)
-            avatar_paths[(pose, mouth, blinking)] = path
+            avatar_paths[(pose, gaze, mouth, blinking)] = path
 
         project_path = root
         narration = temporary / f"studio-narration{voice.suffix.lower()}"
@@ -548,6 +566,9 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             render_assets[asset_id] = _register_render_asset(
                 engine_command, project_path, path, asset_id, registered_assets, owned_asset_ids,
             )
+        timeline["assets"] = json.loads(
+            _engine_cli(engine_command, project_path, ["asset", "list", str(project_path)])
+        ).get("assets", [])
 
         transcript_path = temporary / "studio-transcript.json"
         type_scale = min(width / 1080, height / 1920)
@@ -681,7 +702,7 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             brand_track,
             title_track,
             {"id": "studio-avatar", "kind": "video", "order": 4, "clips": [
-                {"id": f"avatar-{index + 1}", "assetId": f"avatar-{item['pose']}-{item['mouth']}-{'blink' if item['blink'] else 'open'}", "sourceIn": 0, "sourceOut": item["end"] - item["start"], "timelineStart": item["start"], "durationSeconds": item["end"] - item["start"], "x": 0, "y": 0, "width": 1, "height": 1, "fit": "fill"}
+                {"id": f"avatar-{index + 1}", "assetId": _avatar_state_id(item["pose"], item.get("gaze"), item["mouth"], item["blink"]), "sourceIn": 0, "sourceOut": item["end"] - item["start"], "timelineStart": item["start"], "durationSeconds": item["end"] - item["start"], "x": 0, "y": 0, "width": 1, "height": 1, "fit": "fill"}
                 for index, item in enumerate(intervals)
             ]},
             captions,
