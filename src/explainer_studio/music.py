@@ -51,9 +51,9 @@ def search_catalog(catalog_path: Path, purpose: str | None = None) -> list[dict]
             value = entry.get(field)
             if value is not None and not isinstance(value, str):
                 raise ProjectError(f"music catalog track {track_id} {field} must be a string")
-        title = entry.get("title", "").strip()
-        attribution = entry.get("attribution", "").strip()
-        source_url = entry.get("source_url", "").strip()
+        title = (entry.get("title") or "").strip()
+        attribution = (entry.get("attribution") or "").strip()
+        source_url = (entry.get("source_url") or "").strip()
         if source_url and not source_url.startswith("https://"):
             raise ProjectError(f"music catalog track {track_id} source_url must use https")
         audio_path = Path(entry["file"]).expanduser()

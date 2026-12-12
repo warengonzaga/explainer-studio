@@ -61,7 +61,7 @@ class MusicCatalogTest(unittest.TestCase):
 
     def test_search_validates_optional_provenance_and_normalizes_blank_values(self):
         document = json.loads(self.catalog.read_text(encoding="utf-8"))
-        document["tracks"]["quiet"].update({"title": "  ", "attribution": "  ", "source_url": "  "})
+        document["tracks"]["quiet"].update({"title": None, "attribution": None, "source_url": None})
         self.catalog.write_text(json.dumps(document), encoding="utf-8")
         entry = search_catalog(self.catalog, "tutorial")[0]
         self.assertEqual(entry["title"], "quiet")
@@ -74,7 +74,13 @@ class MusicCatalogTest(unittest.TestCase):
                 self.catalog.write_text(json.dumps(document), encoding="utf-8")
                 with self.assertRaisesRegex(ProjectError, rf"{field} must be a string"):
                     search_catalog(self.catalog, "tutorial")
-                document["tracks"]["quiet"][field] = ""
+                document["tracks"]["quiet"][field] = "  "
+        document["tracks"]["quiet"].update({"title": "  ", "attribution": "  ", "source_url": "  "})
+        self.catalog.write_text(json.dumps(document), encoding="utf-8")
+        entry = search_catalog(self.catalog, "tutorial")[0]
+        self.assertEqual(entry["title"], "quiet")
+        self.assertIsNone(entry["attribution"])
+        self.assertIsNone(entry["source_url"])
 
     def test_cli_uses_default_studio_catalog_and_emits_json_results(self):
         output = StringIO()
