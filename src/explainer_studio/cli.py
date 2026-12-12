@@ -654,6 +654,20 @@ def music_add_command(args) -> None:
     )
 
 
+def music_catalog_command(args) -> None:
+    from .music import search_catalog
+
+    catalog = Path(args.catalog).expanduser() if args.catalog else studio_home() / "music-catalog.json"
+    tracks = search_catalog(catalog, args.purpose)
+    lines = []
+    for track in tracks:
+        state = "available" if track["available"] else "missing file"
+        lines.append(f"{track['id']} ({', '.join(track['purpose_tags'])}) — {track['title']} — {state}: {track['file']}")
+    if not tracks:
+        lines.append("no music catalog tracks matched")
+    emit(args, {"catalog": str(catalog.resolve()), "purpose": args.purpose, "tracks": tracks}, [], *lines)
+
+
 def retime(args) -> None:
     import hashlib
     import tempfile
@@ -1289,6 +1303,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--attribution", help="required attribution, if any")
     p.add_argument("--title", help="track title (defaults to the file name)")
     p.set_defaults(handler=music_add_command)
+    p = add_command(sub, json_flags, "music-catalog", help="search a local catalog of reusable music beds")
+    p.add_argument("--purpose", help="filter purpose tags (case-insensitive substring)")
+    p.add_argument("--catalog", help="catalog JSON path (defaults to the Studio home music-catalog.json)")
+    p.set_defaults(handler=music_catalog_command)
     p = add_command(sub, json_flags, "retime", help="create a new AIVEE project from a re-recorded take")
     p.add_argument("project")
     p.add_argument("new_project")
