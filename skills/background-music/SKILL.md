@@ -38,6 +38,12 @@ explainer music-add <project> <audio-file> \
 
 For a local file, use `--source "user-supplied"` and omit `--source-url`. The license or plan, usage limits, and intended use are required metadata; write `unknown` when they cannot be confirmed. `music-add` copies the audio into the project, preserves the source file, and records title, source, URL, license or plan, limits, intended use, and attribution in `studio-data/explainer/project.json`. It does not overwrite an existing bed. The recorded `rights_review` starts as `pending`; only pass `--rights-reviewed` after the user confirms that the specific track's terms cover the intended use. That records the user's confirmation, not a legal determination. Leave it pending when rights or intended use remain uncertain.
 
+## Reuse a track from the local catalog
+
+When a creator keeps a local catalog, search it by purpose with `music-catalog --purpose <tag> --json` (default `~/.explainer-studio/music-catalog.json`; use `--catalog <path>` for another location). Show matching purpose tags, source, terms, attribution, and whether the local audition file exists. Audition an available candidate at the returned `file` path before selecting it. If that path is missing, say so; an earlier project's imported copy remains self-contained. The catalog format and example are in [music-catalog-format.md](../../docs/music-catalog-format.md).
+
+For the selected bed, call the existing `music-add` path with the returned file and its provenance, plus the new project's intended use. Confirm that intended use with the creator. Omit `--rights-reviewed` unless they explicitly confirm the specific track's recorded terms cover that use; otherwise the import correctly stays pending. Each project gets its own playable copy and its own rights-review state, so a moved or missing catalog source does not affect existing projects.
+
 ## Mix and review
 
 The Studio render puts the music bed below narration, trims it to the film runtime, fades its ends, ducks it against the actual narration signal, and applies the existing AIVEE final-mix loudness and true-peak limits. It keeps the source track and previous renders. These defaults help the voice stay clear but do not replace listening to the encoded preview. Review the preview for speech intelligibility, abrupt cuts, masking, and clipping; adjust the track or omit it if the mix distracts from narration. Only the user approves the storyboard and final render.
