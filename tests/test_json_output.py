@@ -257,6 +257,20 @@ class JsonOutputTest(unittest.TestCase):
             with self.assertRaisesRegex(ProjectError, "within the scene"):
                 validate_storyboard(root, updated, 1)
             updated["scenes"][0]["direction_cues"][0]["end"] = 0.3
+            updated["scenes"] = [
+                {"start": 0.0, "end": 0.51, "headline": "First"},
+                {"start": 0.491, "end": 0.495, "headline": "Short overlap"},
+                {"start": 0.495, "end": 1.0, "headline": "Third", "direction_cues": [
+                    {"target": "synthetic card", "start": 0.004, "end": 0.01, "gaze": "left"},
+                ]},
+            ]
+            with self.assertRaisesRegex(ProjectError, "scene 2 has a gap, overlap, or invalid duration"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"] = [{
+                "start": 0, "end": 1, "headline": "Hello",
+                "composition": "compositions/scenes/scene-01/index.html",
+                "composition_sha256": scene_composition_hash(html),
+            }]
             (composition_dir / "shape.svg").write_text("<svg><circle/></svg>", encoding="utf-8")
             with self.assertRaisesRegex(ProjectError, "composition is missing or changed"):
                 validate_storyboard(root, updated, 1)

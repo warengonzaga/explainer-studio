@@ -232,6 +232,21 @@ class EngineTimelineTest(unittest.TestCase):
                 1, 1.0, manifest, frame_rates=(20, 30), render_duration=1.0, scene_ends=(1.0,),
             )
 
+    def test_three_scene_overlap_ownership_uses_all_scene_ends(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "voice.wav").write_bytes(b"voice")
+            board = {"scenes": [
+                {"start": 0.0, "end": 0.51, "pose": "idle"},
+                {"start": 0.491, "end": 0.495, "pose": "thinking"},
+                {"start": 0.495, "end": 1.0, "pose": "present"},
+            ]}
+            with patch("explainer_studio.engine.phonetic_mouth_track", return_value=None), patch(
+                "explainer_studio.engine.mouth_track", return_value=["rest"] * 20,
+            ):
+                states = avatar_keyframes(root, {"voice": "voice.wav"}, board, {}, 1.0, 20, root)
+        self.assertEqual(states[10][0], "present")
+
     def test_phonetic_adapter_converts_audio_and_maps_rhubarb_json(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)

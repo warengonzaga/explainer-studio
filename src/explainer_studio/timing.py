@@ -249,8 +249,19 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
         raise ProjectError("script or narration changed after storyboarding; run storyboard again")
     if source.get("words_sha256") != file_hash(words_path):
         raise ProjectError("word timings changed; review and approve this storyboard again")
+    scene_bounds = []
     previous = 0.0
-    scene_ends = []
+    for index, scene in enumerate(board["scenes"]):
+        try:
+            start, end = float(scene["start"]), float(scene["end"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProjectError(f"scene {index + 1} needs numeric start and end") from exc
+        if (not math.isfinite(start) or not math.isfinite(end) or start < 0 or abs(start - previous) > 0.02
+                or end <= start or end > duration + 0.05 or end <= previous):
+            raise ProjectError(f"scene {index + 1} has a gap, overlap, or invalid duration")
+        scene_bounds.append((start, end))
+        previous = end
+    scene_ends = tuple(end for _start, end in scene_bounds)
     for index, scene in enumerate(board["scenes"]):
         pose = scene.get("pose", "idle")
         if not isinstance(pose, str) or (avatar_manifest and not pose_supported(avatar_manifest, pose)):
@@ -265,13 +276,7 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
                     or not path.is_file()
                     or scene.get("composition_sha256") != scene_composition_hash(path)):
                 raise ProjectError(f"scene {index + 1} composition is missing or changed; attach it again and review the storyboard")
-        try:
-            start, end = float(scene["start"]), float(scene["end"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ProjectError(f"scene {index + 1} needs numeric start and end") from exc
-        if (not math.isfinite(start) or not math.isfinite(end) or start < 0 or abs(start - previous) > 0.02
-                or end <= start or end > duration + 0.05):
-            raise ProjectError(f"scene {index + 1} has a gap, overlap, or invalid duration")
+        start, end = scene_bounds[index]
         try:
             project_fps = int(project.get("fps", 60))
         except (TypeError, ValueError) as exc:
@@ -282,7 +287,7 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
         validate_direction_cues(
             scene, index + 1, end - start, avatar_manifest,
             frame_rates=tuple(sorted({preview_fps, project_fps})), scene_start=start,
-            render_duration=duration, scene_ends=tuple((*scene_ends, end)),
+            render_duration=duration, scene_ends=scene_ends,
         )
         if not isinstance(scene.get("headline"), str) or not scene["headline"].strip():
             raise ProjectError(f"scene {index + 1} needs a headline")
@@ -319,7 +324,5 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
             cue = float(scene["emphasis_at"])
             if not math.isfinite(cue) or cue < start or cue >= end:
                 raise ProjectError(f"scene {index + 1} emphasis cue is outside its time window")
-        previous = end
-        scene_ends.append(end)
     if abs(previous - duration) > 0.1:
         raise ProjectError(f"storyboard ends at {previous:.2f}s, voice ends at {duration:.2f}s")
