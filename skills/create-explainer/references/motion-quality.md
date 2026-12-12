@@ -38,6 +38,18 @@ These are project recommendations for story planning, art direction, animation a
 - Keep captions in short, readable phrases with word timing. Allow enough spacing for highlights; animated word scaling must not collide with adjacent words.
 - Keep source art and animation original. Reference videos inform pacing, visual hierarchy, and motion intent; do not copy their artwork or compositions.
 
+## Plan foreground beats (optional)
+
+When timing or progression is hard to judge from the scene list, draft a table against the narration before locking the storyboard:
+
+| Narration time | Spoken idea | Visible foreground change | What the viewer learns | Hold reason |
+| --- | --- | --- | --- | --- |
+| 00:02 | Choose a result | A result card enters with its selection state | The item is selected, not yet confirmed | Hold briefly so the label can be read |
+
+For a short Reel, roughly three seconds between meaningful foreground changes is a useful first pass, not a mandatory pace. Adjust for the format, speech, and complexity of the idea. A longer hold is intentional when viewers need to read, compare, or anticipate; name that reason. Background loops, arbitrary cuts, and presenter movement alone do not advance the explanation. Preserve the question before its answer, establish the idea before jargon, then use a worked example and practical takeaway where they fit. This table is optional and does not require a cut for every row.
+
+Review the planned changes at the entrance, hold, and exit at phone size. Watch the actual motion and check labels, numbers, proof, and arrow tips throughout the transition, not only at a still frame. Flag a background-only interval or clipping with the time and visible evidence, revise the shot plan, and inspect it again before storyboard approval. A slower tutorial may keep a deliberate reading hold longer than the short-form starting point.
+
 ## Native AIVEE composition route
 
 Studio's `visual_cues` and PNG layer manifests support preset entrances. For custom travel, transformations, or drawn paths, add an editable HTML/GSAP composition to the storyboard scene so Studio still supplies narration timing, avatar states, captions, approval, and rendering.

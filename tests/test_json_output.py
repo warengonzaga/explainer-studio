@@ -204,7 +204,7 @@ class JsonOutputTest(unittest.TestCase):
         voice = root / "assets" / "voice.mp3"
         voice.parent.mkdir()
         voice.write_bytes(b"voice")
-        (data / "project.json").write_text(json.dumps({"voice": "assets/voice.mp3"}), encoding="utf-8")
+        (data / "project.json").write_text(json.dumps({"voice": "assets/voice.mp3", "fps": 30}), encoding="utf-8")
         (data / "script.txt").write_text("Hello", encoding="utf-8")
         words = data / "words.json"
         words.write_text(json.dumps([{"text": "Hello", "start": 0.1, "end": 0.5}]), encoding="utf-8")
@@ -216,7 +216,10 @@ class JsonOutputTest(unittest.TestCase):
         board = {
             "version": 1, "approved": True,
             "approval_hash": "stale",
-            "scenes": [{"start": 0, "end": 1, "headline": "Hello"}],
+            "scenes": [{
+                "start": 0, "end": 1, "headline": "Hello",
+                "direction_cues": [{"target": "question card", "start": 0.1, "end": 0.3, "gaze": "left"}],
+            }],
             "source": {"script_sha256": file_hash(data / "script.txt"), "voice_sha256": file_hash(voice), "words_sha256": file_hash(words)},
         }
         (data / "storyboard.json").write_text(json.dumps(board), encoding="utf-8")
@@ -232,6 +235,42 @@ class JsonOutputTest(unittest.TestCase):
             self.assertNotIn("approval_hash", updated)
             self.assertEqual(updated["scenes"][0]["composition_sha256"], scene_composition_hash(html))
             validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0].update({"start": 0.03, "end": 0.04})
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 20 fps"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0].update({"start": 0.049, "end": 0.051})
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 30 fps"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"][0].update({"start": 0, "end": 1.04})
+            updated["scenes"][0]["direction_cues"][0].update({"start": 1.0, "end": 1.02})
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 20 fps"):
+                validate_storyboard(root, updated, 1)
+            from explainer_studio.avatar import validate_direction_cues
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 30 fps"):
+                validate_direction_cues(
+                    updated["scenes"][0], 1, 1.04, {"format_version": 2},
+                    frame_rates=(30,), render_duration=1,
+                )
+            updated["scenes"][0].update({"start": 0, "end": 1})
+            updated["scenes"][0]["direction_cues"][0].update({"start": 0.1, "end": 0.3})
+            updated["scenes"][0]["direction_cues"][0]["end"] = 1.1
+            with self.assertRaisesRegex(ProjectError, "within the scene"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0]["end"] = 0.3
+            updated["scenes"] = [
+                {"start": 0.0, "end": 0.51, "headline": "First"},
+                {"start": 0.491, "end": 0.495, "headline": "Short overlap"},
+                {"start": 0.495, "end": 1.0, "headline": "Third", "direction_cues": [
+                    {"target": "synthetic card", "start": 0.004, "end": 0.01, "gaze": "left"},
+                ]},
+            ]
+            with self.assertRaisesRegex(ProjectError, "scene 2 has a gap, overlap, or invalid duration"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"] = [{
+                "start": 0, "end": 1, "headline": "Hello",
+                "composition": "compositions/scenes/scene-01/index.html",
+                "composition_sha256": scene_composition_hash(html),
+            }]
             (composition_dir / "shape.svg").write_text("<svg><circle/></svg>", encoding="utf-8")
             with self.assertRaisesRegex(ProjectError, "composition is missing or changed"):
                 validate_storyboard(root, updated, 1)
