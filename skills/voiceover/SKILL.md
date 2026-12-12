@@ -5,6 +5,8 @@ description: Select and import narration for Explainer Studio from a user-provid
 
 # Narration selection
 
+Before selecting a source, follow the optional spoken-phrasing review in the [creation workflow](../create-explainer/SKILL.md#film-workflow) if the creator wants to hear or compare a line for natural speech. Show original and revised wording together and let the creator choose; do not generate audio or change the approved script during this review. After any wording change, obtain approval for the exact revised script before recording or provider generation. Preserve the chosen recording as a take. If edited or re-recorded audio is selected, create/import word timings for that exact audio so captions remain aligned across pauses.
+
 Read `voice_provider_default` from the Studio profile with `profile --json` (`data.voice_provider_default`).
 
 - If it is `ask` or missing, ask which source to use for this generation: a recording file supplied by the user, ElevenLabs, Higgsfield, or Suno.
