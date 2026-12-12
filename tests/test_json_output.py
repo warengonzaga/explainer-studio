@@ -204,7 +204,7 @@ class JsonOutputTest(unittest.TestCase):
         voice = root / "assets" / "voice.mp3"
         voice.parent.mkdir()
         voice.write_bytes(b"voice")
-        (data / "project.json").write_text(json.dumps({"voice": "assets/voice.mp3"}), encoding="utf-8")
+        (data / "project.json").write_text(json.dumps({"voice": "assets/voice.mp3", "fps": 30}), encoding="utf-8")
         (data / "script.txt").write_text("Hello", encoding="utf-8")
         words = data / "words.json"
         words.write_text(json.dumps([{"text": "Hello", "start": 0.1, "end": 0.5}]), encoding="utf-8")
@@ -236,7 +236,10 @@ class JsonOutputTest(unittest.TestCase):
             self.assertEqual(updated["scenes"][0]["composition_sha256"], scene_composition_hash(html))
             validate_storyboard(root, updated, 1)
             updated["scenes"][0]["direction_cues"][0].update({"start": 0.03, "end": 0.04})
-            with self.assertRaisesRegex(ProjectError, "not visible at the 20 fps preview rate"):
+            with self.assertRaisesRegex(ProjectError, "not visible at the 20 fps frame rate"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0].update({"start": 0.049, "end": 0.051})
+            with self.assertRaisesRegex(ProjectError, "not visible at the 30 fps frame rate"):
                 validate_storyboard(root, updated, 1)
             updated["scenes"][0]["direction_cues"][0].update({"start": 0.1, "end": 0.3})
             updated["scenes"][0]["direction_cues"][0]["end"] = 1.1
