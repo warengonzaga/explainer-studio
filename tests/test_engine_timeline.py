@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import sys
 import tempfile
@@ -150,6 +151,26 @@ class EngineTimelineTest(unittest.TestCase):
         intervals = avatar_intervals(keys, 10, 3)
         self.assertTrue(any(item.get("gaze") == "left" and item["start"] == 0.5 for item in intervals))
         self.assertTrue(any(item["pose"] == "point_right" and item.get("gaze") == "right" for item in intervals))
+
+    def test_direction_boundaries_and_short_cues_sample_at_preview_and_export_rates(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "voice.wav").write_bytes(b"voice")
+            board = {"scenes": [
+                {"start": 0, "end": 0.1, "pose": "idle"},
+                {"start": 0.1, "end": 1, "pose": "thinking", "direction_cues": [
+                    {"target": "small cue", "start": 0.2, "end": 0.26, "pose": None, "gaze": "left"},
+                ]},
+            ]}
+            for fps in (20, 30):
+                with self.subTest(fps=fps), patch("explainer_studio.engine.phonetic_mouth_track", return_value=["small"] * fps), patch(
+                    "explainer_studio.engine.mouth_track", return_value=["small"] * fps,
+                ):
+                    keys = avatar_keyframes(root, {"voice": "voice.wav"}, board, {}, 1, fps, root)
+                start_frame = round(0.3 * fps)
+                end_frame = math.ceil(0.36 * fps)
+                self.assertEqual(keys[start_frame][0:3], ("thinking", "left", "small"))
+                self.assertEqual(keys[end_frame][0:3], ("thinking", None, "small"))
 
     def test_phonetic_adapter_converts_audio_and_maps_rhubarb_json(self):
         with tempfile.TemporaryDirectory() as temporary:

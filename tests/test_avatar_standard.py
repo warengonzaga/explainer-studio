@@ -80,6 +80,20 @@ class AvatarStandardTest(unittest.TestCase):
                 for call in crop_sheet.call_args_list
             ))
 
+    def test_gaze_override_on_emotion_pose_uses_talking_eye_frame(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pack = self.make_pack(Path(temp))
+            manifest = validate_pack(pack.parent, pack.name)
+            canvas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+            with patch("explainer_studio.avatar._crop_sheet", wraps=avatar._crop_sheet) as crop_sheet:
+                draw_avatar(canvas, pack.parent, {"avatar_pack": "sample"}, "emotion_smile", "rest", 1.0,
+                            (0, 0, 200, 200), gaze="viewer")
+            self.assertTrue(any(
+                call.args[1]["path"] == "eyes/talking.png"
+                and call.args[2] == manifest["sheets"]["eyes"]["talking"]["frames"]["open"]
+                for call in crop_sheet.call_args_list
+            ))
+
     def test_gaze_override_changes_only_eyes_and_preserves_body_pose(self):
         with tempfile.TemporaryDirectory() as temp:
             pack = self.make_pack(Path(temp))

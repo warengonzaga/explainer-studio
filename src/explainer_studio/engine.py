@@ -232,8 +232,10 @@ def avatar_keyframes(root: Path, project: dict, board: dict, profile: dict, dura
         gaze = None
         relative_time = time - float(scene.get("start", 0))
         for cue in scene.get("direction_cues", []):
-            if cue["start"] <= relative_time < cue["end"]:
-                pose = cue.get("pose", pose)
+            if relative_time + 1e-9 >= cue["start"] and relative_time < cue["end"] - 1e-9:
+                cue_pose = cue.get("pose")
+                if cue_pose is not None:
+                    pose = cue_pose
                 gaze = cue.get("gaze")
                 break
         keys.append((pose, gaze, mouth, _is_blinking(time)))

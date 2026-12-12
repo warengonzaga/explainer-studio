@@ -418,7 +418,7 @@ def _draw_v2_avatar(
     sheet_set = manifest["sheets"]
     blinking = _is_blinking(t)
     eye_category = "talking" if blinking or not expression or gaze_override is not None else "emotion"
-    eye_frame = "closed" if blinking else expression or gaze
+    eye_frame = "closed" if blinking else (expression if expression and gaze_override is None else gaze)
     if eye_frame not in sheet_set["eyes"][eye_category]["frames"]:
         raise ProjectError(f"avatar pack is missing gaze frame: {eye_frame}")
     entries = [
