@@ -235,6 +235,10 @@ class JsonOutputTest(unittest.TestCase):
             self.assertNotIn("approval_hash", updated)
             self.assertEqual(updated["scenes"][0]["composition_sha256"], scene_composition_hash(html))
             validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0].update({"start": 0.03, "end": 0.04})
+            with self.assertRaisesRegex(ProjectError, "not visible at the 20 fps preview rate"):
+                validate_storyboard(root, updated, 1)
+            updated["scenes"][0]["direction_cues"][0].update({"start": 0.1, "end": 0.3})
             updated["scenes"][0]["direction_cues"][0]["end"] = 1.1
             with self.assertRaisesRegex(ProjectError, "within the scene"):
                 validate_storyboard(root, updated, 1)

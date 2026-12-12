@@ -342,19 +342,19 @@ class EngineTimelineTest(unittest.TestCase):
 
     def test_avatar_intervals_merge_matching_frames_and_trim_final_frame(self):
         keys = [
-            ("idle", "rest", False),
-            ("idle", "rest", False),
-            ("idle", "open", False),
-            ("idle", "open", False),
-            ("point", "rest", True),
+            ("idle", None, "rest", False),
+            ("idle", None, "rest", False),
+            ("idle", None, "open", False),
+            ("idle", None, "open", False),
+            ("point", None, "rest", True),
         ]
 
         self.assertEqual(
             avatar_intervals(keys, 10, 0.43),
             [
-                {"pose": "idle", "mouth": "rest", "blink": False, "start": 0.0, "end": 0.2},
-                {"pose": "idle", "mouth": "open", "blink": False, "start": 0.2, "end": 0.4},
-                {"pose": "point", "mouth": "rest", "blink": True, "start": 0.4, "end": 0.43},
+                {"pose": "idle", "gaze": None, "mouth": "rest", "blink": False, "start": 0.0, "end": 0.2},
+                {"pose": "idle", "gaze": None, "mouth": "open", "blink": False, "start": 0.2, "end": 0.4},
+                {"pose": "point", "gaze": None, "mouth": "rest", "blink": True, "start": 0.4, "end": 0.43},
             ],
         )
 

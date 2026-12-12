@@ -462,7 +462,15 @@ def pose_supported(manifest: dict, pose: str) -> bool:
     return name in manifest["sheets"]["poses"][group]["frames"]
 
 
-def validate_direction_cues(scene: dict, scene_number: int, duration: float, manifest: dict) -> None:
+def validate_direction_cues(
+    scene: dict,
+    scene_number: int,
+    duration: float,
+    manifest: dict,
+    *,
+    preview_fps: int = 20,
+    scene_start: float = 0.0,
+) -> None:
     """Validate scene-relative direction cues against time bounds and the selected pack."""
     cues = scene.get("direction_cues", [])
     if not isinstance(cues, list):
@@ -490,6 +498,10 @@ def validate_direction_cues(scene: dict, scene_number: int, duration: float, man
             raise ProjectError(f"{prefix} start and end must be ordered scene-relative times within the scene")
         if start < previous_end - 1e-9:
             raise ProjectError(f"{prefix} overlaps or is out of order")
+        first_frame = math.ceil((scene_start + start - 1e-9) * preview_fps)
+        preview_time = first_frame / preview_fps - scene_start
+        if preview_time >= end - 1e-9:
+            raise ProjectError(f"{prefix} is not visible at the {preview_fps} fps preview rate")
         previous_end = float(end)
         pose = cue.get("pose")
         gaze = cue.get("gaze")

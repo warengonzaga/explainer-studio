@@ -184,7 +184,7 @@ def _verify_aivee(command: list[str]) -> bool:
         return False
 
 
-def avatar_intervals(keys: list[tuple], fps: int, duration: float) -> list[dict]:
+def avatar_intervals(keys: list[tuple[str, str | None, str, bool]], fps: int, duration: float) -> list[dict]:
     intervals = []
     start = 0
     for index in range(1, len(keys) + 1):
@@ -194,14 +194,8 @@ def avatar_intervals(keys: list[tuple], fps: int, duration: float) -> list[dict]
         begin = start / fps
         if end > begin:
             state = keys[start]
-            if len(state) == 3:
-                pose, mouth, blink = state
-                gaze = None
-                interval = {"pose": pose, "mouth": mouth, "blink": blink, "start": begin, "end": end}
-            else:
-                pose, gaze, mouth, blink = state
-                interval = {"pose": pose, "gaze": gaze, "mouth": mouth, "blink": blink, "start": begin, "end": end}
-            intervals.append(interval)
+            pose, gaze, mouth, blink = state
+            intervals.append({"pose": pose, "gaze": gaze, "mouth": mouth, "blink": blink, "start": begin, "end": end})
         start = index
     return intervals
 

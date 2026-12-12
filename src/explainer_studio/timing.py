@@ -271,7 +271,16 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
         if (not math.isfinite(start) or not math.isfinite(end) or start < 0 or abs(start - previous) > 0.02
                 or end <= start or end > duration + 0.05):
             raise ProjectError(f"scene {index + 1} has a gap, overlap, or invalid duration")
-        validate_direction_cues(scene, index + 1, end - start, avatar_manifest)
+        try:
+            preview_fps = min(int(project.get("fps", 60)), 20)
+        except (TypeError, ValueError) as exc:
+            raise ProjectError("project fps must be an integer") from exc
+        if preview_fps < 1:
+            raise ProjectError("project fps must be positive")
+        validate_direction_cues(
+            scene, index + 1, end - start, avatar_manifest,
+            preview_fps=preview_fps, scene_start=start,
+        )
         if not isinstance(scene.get("headline"), str) or not scene["headline"].strip():
             raise ProjectError(f"scene {index + 1} needs a headline")
         if scene.get("asset") is not None:
