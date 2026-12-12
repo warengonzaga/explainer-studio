@@ -47,8 +47,14 @@ def search_catalog(catalog_path: Path, purpose: str | None = None) -> list[dict]
             value = entry.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ProjectError(f"music catalog track {track_id} needs {field}")
-        source_url = entry.get("source_url")
-        if source_url and (not isinstance(source_url, str) or not source_url.startswith("https://")):
+        for field in ("title", "attribution", "source_url"):
+            value = entry.get(field)
+            if value is not None and not isinstance(value, str):
+                raise ProjectError(f"music catalog track {track_id} {field} must be a string")
+        title = entry.get("title", "").strip()
+        attribution = entry.get("attribution", "").strip()
+        source_url = entry.get("source_url", "").strip()
+        if source_url and not source_url.startswith("https://"):
             raise ProjectError(f"music catalog track {track_id} source_url must use https")
         audio_path = Path(entry["file"]).expanduser()
         if not audio_path.is_absolute():
@@ -61,12 +67,12 @@ def search_catalog(catalog_path: Path, purpose: str | None = None) -> list[dict]
             "purpose_tags": tags,
             "file": str(audio_path),
             "available": audio_path.is_file(),
-            "title": entry.get("title") or audio_path.stem,
+            "title": title or audio_path.stem,
             "source": entry["source"],
-            "source_url": source_url,
+            "source_url": source_url or None,
             "license_or_plan": entry["license_or_plan"],
             "usage_limits": entry["usage_limits"],
-            "attribution": entry.get("attribution"),
+            "attribution": attribution or None,
         })
     return results
 
