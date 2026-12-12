@@ -313,12 +313,18 @@ class EngineTimelineTest(unittest.TestCase):
             (root / "timeline.json").write_text(json.dumps({"project": {}, "tracks": []}), encoding="utf-8")
             (root / "package.json").write_text(json.dumps({"version": "0.3.0"}), encoding="utf-8")
             captured = {}
+            registered_assets = []
+            asset_list_calls = 0
 
             def engine_cli(_command, _cwd, args, env=None):
+                nonlocal asset_list_calls
                 if args[:2] == ["asset", "list"]:
-                    return json.dumps({"assets": []})
+                    asset_list_calls += 1
+                    return json.dumps({"assets": registered_assets if asset_list_calls > 1 else []})
                 if args[:2] == ["asset", "register"]:
-                    return json.dumps({"id": args[-1], "sha256": "abc"})
+                    asset = {"id": args[-1], "sha256": "abc", "type": "image"}
+                    registered_assets.append(asset)
+                    return json.dumps(asset)
                 if args[:2] == ["timeline", "captions"]:
                     captured["options"] = json.loads(Path(args[-1]).read_text(encoding="utf-8"))
                     captured["transcript"] = json.loads(Path(args[-3]).read_text(encoding="utf-8"))
@@ -369,6 +375,8 @@ class EngineTimelineTest(unittest.TestCase):
         self.assertEqual(captured["transcript"]["words"][0]["text"], "open-source")
         self.assertNotIn("keywordEmphasis", options)
         timeline = captured_timeline["timeline"]
+        self.assertEqual(timeline["assets"], registered_assets)
+        self.assertEqual(asset_list_calls, 2)
         music_track = next(track for track in timeline["tracks"] if track["id"] == "studio-music")
         self.assertEqual(music_track["clips"][0]["volume"], 0.1)
         self.assertEqual(music_track["clips"][0]["fadeInSeconds"], 0.35)

@@ -566,6 +566,9 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             render_assets[asset_id] = _register_render_asset(
                 engine_command, project_path, path, asset_id, registered_assets, owned_asset_ids,
             )
+        timeline["assets"] = json.loads(
+            _engine_cli(engine_command, project_path, ["asset", "list", str(project_path)])
+        ).get("assets", [])
 
         transcript_path = temporary / "studio-transcript.json"
         type_scale = min(width / 1080, height / 1920)
