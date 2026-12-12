@@ -281,6 +281,7 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
         validate_direction_cues(
             scene, index + 1, end - start, avatar_manifest,
             frame_rates=tuple(sorted({preview_fps, project_fps})), scene_start=start,
+            render_duration=duration,
         )
         if not isinstance(scene.get("headline"), str) or not scene["headline"].strip():
             raise ProjectError(f"scene {index + 1} needs a headline")

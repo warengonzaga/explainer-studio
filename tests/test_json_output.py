@@ -236,11 +236,22 @@ class JsonOutputTest(unittest.TestCase):
             self.assertEqual(updated["scenes"][0]["composition_sha256"], scene_composition_hash(html))
             validate_storyboard(root, updated, 1)
             updated["scenes"][0]["direction_cues"][0].update({"start": 0.03, "end": 0.04})
-            with self.assertRaisesRegex(ProjectError, "not visible at the 20 fps frame rate"):
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 20 fps"):
                 validate_storyboard(root, updated, 1)
             updated["scenes"][0]["direction_cues"][0].update({"start": 0.049, "end": 0.051})
-            with self.assertRaisesRegex(ProjectError, "not visible at the 30 fps frame rate"):
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 30 fps"):
                 validate_storyboard(root, updated, 1)
+            updated["scenes"][0].update({"start": 0, "end": 1.04})
+            updated["scenes"][0]["direction_cues"][0].update({"start": 1.0, "end": 1.02})
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 20 fps"):
+                validate_storyboard(root, updated, 1)
+            from explainer_studio.avatar import validate_direction_cues
+            with self.assertRaisesRegex(ProjectError, "no frame in the emitted output at 30 fps"):
+                validate_direction_cues(
+                    updated["scenes"][0], 1, 1.04, {"format_version": 2},
+                    frame_rates=(30,), render_duration=1,
+                )
+            updated["scenes"][0].update({"start": 0, "end": 1})
             updated["scenes"][0]["direction_cues"][0].update({"start": 0.1, "end": 0.3})
             updated["scenes"][0]["direction_cues"][0]["end"] = 1.1
             with self.assertRaisesRegex(ProjectError, "within the scene"):

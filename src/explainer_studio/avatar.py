@@ -470,6 +470,7 @@ def validate_direction_cues(
     *,
     frame_rates: tuple[int, ...] = (20,),
     scene_start: float = 0.0,
+    render_duration: float | None = None,
 ) -> None:
     """Validate scene-relative direction cues against time bounds and the selected pack."""
     cues = scene.get("direction_cues", [])
@@ -498,11 +499,12 @@ def validate_direction_cues(
             raise ProjectError(f"{prefix} start and end must be ordered scene-relative times within the scene")
         if start < previous_end - 1e-9:
             raise ProjectError(f"{prefix} overlaps or is out of order")
+        output_duration = render_duration if render_duration is not None else scene_start + duration
         for fps in frame_rates:
             first_frame = math.ceil((scene_start + start - 1e-9) * fps)
             sample_time = first_frame / fps - scene_start
-            if sample_time >= end - 1e-9:
-                raise ProjectError(f"{prefix} is not visible at the {fps} fps frame rate")
+            if sample_time >= end - 1e-9 or first_frame >= math.ceil(output_duration * fps):
+                raise ProjectError(f"{prefix} has no frame in the emitted output at {fps} fps")
         previous_end = float(end)
         pose = cue.get("pose")
         gaze = cue.get("gaze")
