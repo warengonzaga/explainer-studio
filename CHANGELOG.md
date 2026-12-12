@@ -7,6 +7,20 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ## [Unreleased]
 
 
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- cue presenter direction within scenes (#108)
+- index local beds by purpose (#107)
+
+### Changed
+
+- review spoken phrasing before approval (#105)
+- review cue meaning and encoded mixes (#106)
+- track findings through delivery rechecks (#103)
+- plan purposeful foreground beats (#104)
+
 ## [0.6.0] - 2026-12-08
 
 ### Added
