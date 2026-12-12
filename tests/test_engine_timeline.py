@@ -23,6 +23,7 @@ from explainer_studio.engine import (
     parse_aivee_version,
     render_with_engine,
 )
+from explainer_studio.avatar import validate_direction_cues
 from explainer_studio.timing import validate_words
 
 
@@ -171,6 +172,65 @@ class EngineTimelineTest(unittest.TestCase):
                 end_frame = math.ceil(0.36 * fps)
                 self.assertEqual(keys[start_frame][0:3], ("thinking", "left", "small"))
                 self.assertEqual(keys[end_frame][0:3], ("thinking", None, "small"))
+
+    def test_direction_cue_validation_matches_owned_emitted_frames(self):
+        cases = [
+            # name, fps, duration, previous scene end, current scene start/end, cue start/end
+            ("regular preview frame", 20, 1.0, None, 0.0, 1.0, 0.2, 0.26, True),
+            ("missed 20 fps interval", 20, 1.0, None, 0.0, 1.0, 0.205, 0.245, False),
+            ("landed 30 fps interval", 30, 1.0, None, 0.0, 1.0, 0.205, 0.245, True),
+            ("overlap frame belongs to previous scene", 20, 1.0, 0.51, 0.5, 1.0, 0.0, 0.04, False),
+            ("overlap has a later owned frame", 20, 1.0, 0.51, 0.5, 1.0, 0.0, 0.06, True),
+            ("exact prior-scene end belongs to next scene", 20, 1.0, 0.5, 0.5, 1.0, 0.0, 0.01, True),
+            ("scene start between 20 fps frames", 20, 1.0, 0.5, 0.501, 1.0, 0.0, 0.04, False),
+            ("scene start between 30 fps frames", 30, 1.0, 0.5, 0.501, 1.0, 0.0, 0.04, True),
+            ("last narration frame", 20, 1.0, None, 0.0, 1.0, 0.9, 0.95, True),
+            ("cue begins after narration tail", 20, 1.0, None, 0.0, 1.04, 1.01, 1.03, False),
+            ("partial final frame uses renderer clamp", 20, 1.01, None, 0.0, 1.01, 1.0, 1.005, True),
+        ]
+        manifest = {"format_version": 2, "sheets": {"poses": {
+            "talking": {"frames": ["idle", "present"]},
+            "pointing": {"frames": []}, "emotion": {"frames": []},
+        }}}
+        for name, fps, output_duration, previous_end, scene_start, scene_end, cue_start, cue_end, expected in cases:
+            with self.subTest(case=name, fps=fps), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                (root / "voice.wav").write_bytes(b"voice")
+                scenes = []
+                ends = []
+                if previous_end is not None:
+                    scenes.append({"start": 0.0, "end": previous_end, "pose": "idle"})
+                    ends.append(previous_end)
+                scene_number = len(scenes) + 1
+                cue = {"target": "synthetic frame", "start": cue_start, "end": cue_end, "pose": "present"}
+                scenes.append({
+                    "start": scene_start, "end": scene_end, "pose": "idle", "direction_cues": [cue],
+                })
+                ends.append(scene_end)
+                with patch("explainer_studio.engine.phonetic_mouth_track", return_value=None), patch(
+                    "explainer_studio.engine.mouth_track", return_value=["rest"] * math.ceil(output_duration * fps),
+                ):
+                    states = avatar_keyframes(
+                        root, {"voice": "voice.wav"}, {"scenes": scenes}, {}, output_duration, fps, root,
+                    )
+                emitted = any(state[0] == "present" for state in states)
+                try:
+                    validate_direction_cues(
+                        scenes[-1], scene_number, scene_end - scene_start, manifest,
+                        frame_rates=(fps,), scene_start=scene_start, render_duration=output_duration,
+                        scene_ends=tuple(ends),
+                    )
+                    accepted = True
+                except ProjectError:
+                    accepted = False
+                self.assertEqual(emitted, expected)
+                self.assertEqual(accepted, emitted)
+
+        with self.assertRaisesRegex(ProjectError, "20 fps"):
+            validate_direction_cues(
+                {"direction_cues": [{"target": "synthetic frame", "start": 0.205, "end": 0.245, "pose": "present"}]},
+                1, 1.0, manifest, frame_rates=(20, 30), render_duration=1.0, scene_ends=(1.0,),
+            )
 
     def test_phonetic_adapter_converts_audio_and_maps_rhubarb_json(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -10,6 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from .common import ProjectError, project_file, read_json, studio_file
+from .sampling import direction_cue_is_active, emitted_frame_count, emitted_frame_time, scene_index_at_time
 
 
 POSES = {"idle", "present", "point", "celebrate"}
@@ -471,6 +472,7 @@ def validate_direction_cues(
     frame_rates: tuple[int, ...] = (20,),
     scene_start: float = 0.0,
     render_duration: float | None = None,
+    scene_ends: tuple[float, ...] | None = None,
 ) -> None:
     """Validate scene-relative direction cues against time bounds and the selected pack."""
     cues = scene.get("direction_cues", [])
@@ -500,10 +502,20 @@ def validate_direction_cues(
         if start < previous_end - 1e-9:
             raise ProjectError(f"{prefix} overlaps or is out of order")
         output_duration = render_duration if render_duration is not None else scene_start + duration
+        ownership_ends = scene_ends or (scene_start + duration,)
+        cue_start, cue_end = scene_start + float(start), scene_start + float(end)
         for fps in frame_rates:
-            first_frame = math.ceil((scene_start + start - 1e-9) * fps)
-            sample_time = first_frame / fps - scene_start
-            if sample_time >= end - 1e-9 or first_frame >= math.ceil(output_duration * fps):
+            first_frame = max(0, math.ceil((cue_start - 1e-9) * fps))
+            has_owned_sample = False
+            for frame in range(first_frame, emitted_frame_count(output_duration, fps)):
+                sample_time = emitted_frame_time(frame, output_duration, fps)
+                if sample_time >= cue_end - 1e-9:
+                    break
+                if (scene_index_at_time(ownership_ends, sample_time) == scene_number - 1
+                        and direction_cue_is_active(cue, sample_time - scene_start)):
+                    has_owned_sample = True
+                    break
+            if not has_owned_sample:
                 raise ProjectError(f"{prefix} has no frame in the emitted output at {fps} fps")
         previous_end = float(end)
         pose = cue.get("pose")

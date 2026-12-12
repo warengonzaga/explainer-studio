@@ -250,6 +250,7 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
     if source.get("words_sha256") != file_hash(words_path):
         raise ProjectError("word timings changed; review and approve this storyboard again")
     previous = 0.0
+    scene_ends = []
     for index, scene in enumerate(board["scenes"]):
         pose = scene.get("pose", "idle")
         if not isinstance(pose, str) or (avatar_manifest and not pose_supported(avatar_manifest, pose)):
@@ -281,7 +282,7 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
         validate_direction_cues(
             scene, index + 1, end - start, avatar_manifest,
             frame_rates=tuple(sorted({preview_fps, project_fps})), scene_start=start,
-            render_duration=duration,
+            render_duration=duration, scene_ends=tuple((*scene_ends, end)),
         )
         if not isinstance(scene.get("headline"), str) or not scene["headline"].strip():
             raise ProjectError(f"scene {index + 1} needs a headline")
@@ -319,5 +320,6 @@ def validate_storyboard(root: Path, board: dict, duration: float | None = None) 
             if not math.isfinite(cue) or cue < start or cue >= end:
                 raise ProjectError(f"scene {index + 1} emphasis cue is outside its time window")
         previous = end
+        scene_ends.append(end)
     if abs(previous - duration) > 0.1:
         raise ProjectError(f"storyboard ends at {previous:.2f}s, voice ends at {duration:.2f}s")

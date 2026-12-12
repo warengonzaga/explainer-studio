@@ -9,7 +9,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from bisect import bisect_right
 from pathlib import Path
 from uuid import uuid4
 
@@ -23,6 +22,7 @@ from .captions import (
     font_stack,
 )
 from .common import ProjectError, file_hash, probe_duration, project_file, read_json, studio_data, studio_home, write_json
+from .sampling import direction_cue_is_active, emitted_frame_count, emitted_frame_time, scene_index_at_time
 from .timing import storyboard_hash, validate_storyboard, validate_words
 
 
@@ -217,16 +217,16 @@ def avatar_keyframes(root: Path, project: dict, board: dict, profile: dict, dura
         voice, duration, work_dir, profile.get("rhubarb_path"), rate=fps,
     ) or mouth_track(voice, fps, duration)
     keys = []
-    for frame in range(math.ceil(duration * fps)):
-        time = min(duration - 1e-6, frame / fps)
-        scene_index = min(len(scenes) - 1, bisect_right(ends, time))
+    for frame in range(emitted_frame_count(duration, fps)):
+        time = emitted_frame_time(frame, duration, fps)
+        scene_index = scene_index_at_time(ends, time)
         mouth = states[min(frame, len(states) - 1)] if states else "rest"
         scene = scenes[scene_index]
         pose = scene.get("pose", "idle")
         gaze = None
         relative_time = time - float(scene.get("start", 0))
         for cue in scene.get("direction_cues", []):
-            if relative_time + 1e-9 >= cue["start"] and relative_time < cue["end"] - 1e-9:
+            if direction_cue_is_active(cue, relative_time):
                 cue_pose = cue.get("pose")
                 if cue_pose is not None:
                     pose = cue_pose
