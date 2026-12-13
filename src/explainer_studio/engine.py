@@ -633,7 +633,11 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             _engine_cli(engine_command, project_path, ["timeline", "captions", str(transcript_path), str(caption_track_path), str(scene_options_path)])
             for clip in read_json(caption_track_path).get("clips", []):
                 clip["id"] = f"scene-{scene_index + 1:02d}-{clip['id']}"
-                _check_project_safe_box(project, float(clip["x"]), float(clip["y"]), float(clip["width"]), float(clip["height"]), "caption", (width, height))
+                _check_project_safe_box(
+                    project, float(clip.get("x", options["x"])), float(clip.get("y", options["y"])),
+                    float(clip.get("width", options["width"])), float(clip.get("height", options["height"])),
+                    "caption", (width, height),
+                )
                 caption_clips.append(clip)
         captions = {"id": "captions", "kind": "overlay", "order": 5, "clips": caption_clips}
         custom_clips = custom_scene_clips(scenes)
