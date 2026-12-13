@@ -13,7 +13,8 @@ from PIL import Image
 
 from .avatar import avatar_box, draw_avatar
 from .common import ProjectError, file_hash, probe_duration, project_file, read_json, studio_data, write_json
-from .engine import _check_reels_box, avatar_intervals, avatar_keyframes, ensure_render_allowed, list_project_assets, register_asset
+from .engine import avatar_intervals, avatar_keyframes, ensure_render_allowed, list_project_assets, register_asset
+from .safe_zones import ensure_inside_profile
 from .timing import validate_storyboard, validate_words
 
 
@@ -94,7 +95,7 @@ def export_avatar(source: Path, target: Path, profile: dict, *, scale: float = 1
     box = avatar_box((width, height))
     if portrait:
         x, y, avatar_width, avatar_height = box
-        _check_reels_box(x / width, y / height, avatar_width / width, avatar_height / height, "avatar")
+        ensure_inside_profile(project, {"x": x / width, "y": y / height, "width": avatar_width / width, "height": avatar_height / height}, "avatar", width, height)
 
     output.mkdir()
     sprites_dir = output / "sprites"
