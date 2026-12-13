@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .avatar import avatar_box
 from .common import ProjectError, project_file, read_json, studio_file, studio_home
-from .engine import _check_reels_box, portrait_regions
+from .engine import portrait_regions
 
 
 _KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -71,12 +71,26 @@ def avatar_region(width: int, height: int) -> dict[str, float]:
     return {"x": x / width, "y": y / height, "width": box_width / width, "height": box_height / height}
 
 
-def scene_stage(width: int, height: int, caption: dict[str, float]) -> dict[str, float]:
+def scene_stage(width: int, height: int, caption: dict[str, float], project: dict | None = None) -> dict[str, float]:
     """Normalized graphic box clear of the avatar and captions."""
+    from .safe_zones import box_violations, ensure_inside_profile, project_profile
+
+    profile = project_profile({**(project or {}), "width": width, "height": height}, width, height)
     avatar = avatar_region(width, height)
+    for label, bounds in (("avatar", avatar), ("caption", caption)):
+        violations = box_violations(bounds, profile)
+        if violations:
+            raise ProjectError(f"{label} crosses safe-zone profile '{profile['name']}' ({', '.join(violations)})")
     if height > width:
-        stage = dict(portrait_regions()["visual"])
-        _check_reels_box(stage["x"], stage["y"], stage["width"], stage["height"], "scene stage")
+        visual = portrait_regions()["visual"]
+        safe = profile["bounds"]
+        left, top = max(visual["x"], safe["x"]), max(visual["y"], safe["y"])
+        right = min(visual["x"] + visual["width"], safe["x"] + safe["width"])
+        bottom = min(visual["y"] + visual["height"], safe["y"] + safe["height"])
+        stage = {"x": round(left, 6), "y": round(top, 6), "width": round(right - left, 6), "height": round(bottom - top, 6)}
+        if not _inside(stage) or box_violations(stage, profile):
+            raise ProjectError("portrait scene stage does not fit the active safe-zone profile")
+        ensure_inside_profile(project or {"width": width, "height": height}, stage, "scene stage", width, height)
         if _overlaps(stage, avatar) or _overlaps(stage, caption):
             raise ProjectError("scene stage overlaps the avatar or captions; reposition the captions")
         return stage
@@ -88,12 +102,23 @@ def scene_stage(width: int, height: int, caption: dict[str, float]) -> dict[str,
     above = _band(left, band_width, 0.26, caption["y"] - _GAP)
     below = _band(left, band_width, caption["y"] + caption["height"] + _GAP, 0.94)
     candidates = [
-        stage for stage in (above, below)
-        if stage and _inside(stage) and not _overlaps(stage, avatar) and not _overlaps(stage, caption)
+        clipped for stage in (above, below) if stage
+        for clipped in [_intersect(stage, profile["bounds"])]
+        if clipped and _inside(clipped) and not box_violations(clipped, profile)
+        and not _overlaps(clipped, avatar) and not _overlaps(clipped, caption)
     ]
     if not candidates:
         raise ProjectError("scene stage has no room clear of the avatar and captions")
     return max(candidates, key=lambda stage: stage["height"])
+
+
+def _intersect(first: dict[str, float], second: dict[str, float]) -> dict[str, float] | None:
+    left, top = max(first["x"], second["x"]), max(first["y"], second["y"])
+    right = min(first["x"] + first["width"], second["x"] + second["width"])
+    bottom = min(first["y"] + first["height"], second["y"] + second["height"])
+    if right <= left or bottom <= top:
+        return None
+    return {"x": round(left, 6), "y": round(top, 6), "width": round(right - left, 6), "height": round(bottom - top, 6)}
 
 
 def storyboard_scene(root: Path, scene_number: int) -> tuple[float, dict]:
@@ -143,7 +168,7 @@ def add_scene_starter(root: Path, template_id: str, *, name: str | None, duratio
     project = _project(root)
     width, height = _canvas(project)
     colors = _colors(project)
-    stage = scene_stage(width, height, caption_region(project, width, height, profile=_saved_profile(), scene=scene))
+    stage = scene_stage(width, height, caption_region(project, width, height, profile=_saved_profile(), scene=scene), project)
     values = {
         "COMPOSITION_ID": "root",
         "SCENE_DURATION": duration_text,

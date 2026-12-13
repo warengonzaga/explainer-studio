@@ -74,7 +74,11 @@ class QualityChecksTest(unittest.TestCase):
 
     def test_safe_zone_check_skips_without_custom_compositions(self):
         report = safe_zone_check(Path("/project"), {"width": 1080, "height": 1920}, {"scenes": []})
-        self.assertEqual(report, {"applicable": False, "compositions": 0, "findings": [], "pass": True})
+        self.assertEqual(report, {
+            "applicable": False, "compositions": 0, "findings": [],
+            "profile": {"version": 1, "name": "vertical-social", "bounds": {"x": .093, "y": .13, "width": .727, "height": .641}, "protected": []},
+            "pass": True,
+        })
 
     def test_safe_check_command_returns_json_result(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -151,7 +155,8 @@ class QualityChecksTest(unittest.TestCase):
     def test_safe_zone_check_runs_native_composition_sampler(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            expected = {"applicable": True, "sample_rate": 15, "compositions": 1, "findings": [], "pass": True}
+            expected = {"applicable": True, "sample_rate": 15, "compositions": 1, "findings": [], "pass": True,
+                        "profile": {"version": 1, "name": "vertical-social", "bounds": {"x": .093, "y": .13, "width": .727, "height": .641}, "protected": []}}
             completed = SimpleNamespace(returncode=0, stdout=json.dumps(expected), stderr="")
             seen = {}
             def run_sampler(args, **kwargs):

@@ -1038,7 +1038,7 @@ def check(args) -> None:
     if not flicker["pass"]:
         raise ResultError("single-frame flicker detected in the render", report)
     if not safe_zones["pass"]:
-        raise ResultError("native composition content crosses the portrait safe zones", report)
+        raise ResultError("content crosses the active safe-zone profile", report)
     if not regions["pass"]:
         raise ResultError("avatar or caption regions failed flicker or safe-zone checks", report)
     message = (
@@ -1065,7 +1065,7 @@ def safe_check_command(args) -> None:
     validate_storyboard(root, board, probe_duration(project_file(root, project["voice"])))
     report = safe_zone_check(root, project, board)
     if not report["pass"]:
-        raise ResultError("native composition content crosses the portrait safe zones", report)
+        raise ResultError("native composition content crosses the active safe-zone profile", report)
     emit(args, report, [], f"PASS: checked {report['compositions']} native compositions at {report.get('sample_rate', 0)} samples/second")
 
 
@@ -1201,6 +1201,33 @@ def status_command(args) -> None:
 
     data, steps = project_status(Path(args.project))
     emit(args, data, steps, *format_status(data, steps))
+
+
+def safe_zones_command(args) -> None:
+    from .safe_zones import builtin_profile, project_profile, validate_profile
+
+    root = Path(args.project).expanduser().resolve()
+    data = studio_data(root)
+    project_path = data / "project.json"
+    if not project_path.is_file():
+        raise ProjectError(f"Studio project not found: {root}")
+    project = read_json(project_path)
+    if not isinstance(project, dict):
+        raise ProjectError("project settings must be an object")
+    if type(project.get("width")) is not int or type(project.get("height")) is not int:
+        raise ProjectError("safe-zone profile needs positive integer project dimensions")
+    if args.reset:
+        project.pop("safe_zone_profile", None)
+    elif args.profile:
+        project["safe_zone_profile"] = builtin_profile(args.profile)
+    elif args.file:
+        project["safe_zone_profile"] = validate_profile(read_json(Path(args.file).expanduser().resolve()))
+    width, height = project["width"], project["height"]
+    profile = project_profile(project, width, height)
+    if args.reset or args.profile or args.file:
+        write_json(project_path, project)
+    source = "project" if project.get("safe_zone_profile") else "format default"
+    emit(args, {"profile": profile, "source": source}, [], json.dumps({"profile": profile, "source": source}, indent=2))
 
 
 def storyboard_command(args) -> None:
@@ -1351,6 +1378,13 @@ def main(argv: list[str] | None = None) -> int:
     p = add_command(sub, json_flags, "status", help="show project stage, files, and the next command")
     p.add_argument("project")
     p.set_defaults(handler=status_command)
+    p = add_command(sub, json_flags, "safe-zones", help="show or set a project's safe-zone profile")
+    p.add_argument("project")
+    choice = p.add_mutually_exclusive_group()
+    choice.add_argument("--profile", choices=["vertical-social", "title-safe", "full"], help="select a built-in profile")
+    choice.add_argument("--file", help="load a version 1 normalized profile JSON file")
+    choice.add_argument("--reset", action="store_true", help="return to the format default")
+    p.set_defaults(handler=safe_zones_command)
     p = add_command(sub, json_flags, "templates", help="list bundled HTML scene starters")
     p.set_defaults(handler=templates_command)
     p = add_command(sub, json_flags, "add-template", help="copy a scene starter into a project")
@@ -1410,7 +1444,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", default="small")
     p.add_argument("--language")
     p.set_defaults(handler=check)
-    p = add_command(sub, json_flags, "safe-check", help="sample native compositions for portrait safe-zone overflow")
+    p = add_command(sub, json_flags, "safe-check", help="sample native compositions against the active safe-zone profile")
     p.add_argument("project")
     p.set_defaults(handler=safe_check_command)
     p = add_command(sub, json_flags, "contact-sheet", help="make a scene review sheet from a rendered video")

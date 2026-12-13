@@ -35,7 +35,21 @@ class RenderPreviewTest(unittest.TestCase):
         self.assertEqual(default_render_name(preview=True, portrait=False), "draft-engine.mp4")
         self.assertEqual(default_render_name(preview=True, portrait=True), "draft-portrait-engine.mp4")
         self.assertEqual(default_render_name(preview=False, portrait=False), "final-engine.mp4")
-        clip = draft_mark_track(4.5, portrait=True, type_scale=1)["clips"][0]
+        clip = draft_mark_track(4.5, type_scale=1)["clips"][0]
         self.assertEqual(clip["text"], "DRAFT")
         self.assertEqual(clip["durationSeconds"], 4.5)
-        self.assertEqual(draft_mark_track(4.5, portrait=False, type_scale=0.5)["clips"][0]["text"], "DRAFT")
+        self.assertEqual(draft_mark_track(4.5, type_scale=0.5)["clips"][0]["text"], "DRAFT")
+
+    def test_landscape_draft_mark_obeys_project_safe_zone_profile(self):
+        project = {
+            "width": 1920,
+            "height": 1080,
+            "safe_zone_profile": {
+                "version": 1,
+                "name": "landscape-demo",
+                "bounds": {"x": 0, "y": 0, "width": 1, "height": 0.6},
+                "protected": [],
+            },
+        }
+        with self.assertRaisesRegex(ProjectError, "draft mark crosses safe-zone profile 'landscape-demo'"):
+            draft_mark_track(4.5, type_scale=0.5, project=project, frame=(1920, 1080))

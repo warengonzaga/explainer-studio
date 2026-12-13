@@ -97,24 +97,26 @@ def flicker_check(video: Path) -> dict:
 
 
 def safe_zone_check(root: Path, project: dict, board: dict) -> dict:
-    """Sample custom portrait compositions in Chromium and check visible content bounds."""
+    """Sample attached compositions in Chromium against the project's active profile."""
     from .engine import _browser_env, resolve_aivee
+    from .safe_zones import project_profile
 
     compositions = [
         {"path": str(project_file(root, scene["composition"])), "scene": index + 1,
          "duration": float(scene["end"]) - float(scene["start"])}
         for index, scene in enumerate(board["scenes"]) if scene.get("composition")
     ]
-    if not compositions:
-        return {"applicable": False, "compositions": 0, "findings": [], "pass": True}
     width, height = int(project.get("width", 1920)), int(project.get("height", 1080))
-    if width >= height:
-        return {"applicable": False, "compositions": len(compositions), "findings": [], "pass": True}
+    profile = project_profile(project, width, height)
+    if not compositions:
+        return {"applicable": False, "compositions": 0, "findings": [], "profile": profile, "pass": True}
+    if width >= height and project.get("safe_zone_profile") is None:
+        return {"applicable": False, "compositions": len(compositions), "findings": [], "profile": profile, "pass": True}
 
     engine_command, package_root = resolve_aivee()
     node = engine_command[0]
     runner = files("explainer_studio").joinpath("scripts", "safe_check.mjs")
-    manifest = {"compositions": compositions, "width": width, "height": height}
+    manifest = {"compositions": compositions, "width": width, "height": height, "profile": profile}
     with tempfile.TemporaryDirectory(prefix="explainer-safe-check-") as temporary:
         manifest_path = Path(temporary) / "compositions.json"
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -133,12 +135,12 @@ def safe_zone_check(root: Path, project: dict, board: dict) -> dict:
     if result.returncode:
         raise ProjectError((result.stderr or result.stdout).strip() or "native composition safe-zone check failed")
     try:
-        return json.loads(result.stdout)
+        report = json.loads(result.stdout)
     except ValueError as exc:
         raise ProjectError("native composition safe-zone check returned invalid JSON") from exc
-
-
-_VERTICAL_SOCIAL = 9 / 16
+    if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
+        raise ProjectError("native composition safe-zone check returned an unexpected report")
+    return {**report, "profile": profile}
 
 
 def safe_zone_preset(width: int, height: int) -> str:
@@ -148,11 +150,9 @@ def safe_zone_preset(width: int, height: int) -> str:
     Wide frames use full: the landscape avatar and caption are placed inside
     the outer five percent, so a tighter preset would fail the designed layout.
     """
-    if width > 0 and height > 0 and abs((width / height) - _VERTICAL_SOCIAL) / _VERTICAL_SOCIAL <= 0.02:
-        return "vertical-social"
-    if height > width:
-        return "title-safe"
-    return "full"
+    from .safe_zones import preset_name
+
+    return preset_name(width, height)
 
 
 def region_qa_plan(
@@ -160,6 +160,7 @@ def region_qa_plan(
 ) -> dict:
     """Flicker regions and safe-zone boxes from the avatar and caption layout."""
     from .templates import avatar_region, caption_region
+    from .safe_zones import box_violations, project_profile
 
     if type(width) is not int or type(height) is not int or width < 1 or height < 1:
         raise ProjectError("region QA needs positive integer frame dimensions")
@@ -167,6 +168,8 @@ def region_qa_plan(
     if not isinstance(scenes, list):
         raise ProjectError("storyboard scenes must be an array")
     avatar = _fraction_box(avatar_region(width, height))
+    profile = project_profile(project, width, height)
+    profile_findings = []
     flicker_regions = [{"id": "avatar", **avatar}]
     boxes = [{"id": "avatar", **avatar}]
     unique: list[dict[str, float]] = []
@@ -188,6 +191,9 @@ def region_qa_plan(
         if not math.isfinite(start) or not math.isfinite(duration) or start < 0 or duration <= 0:
             raise ProjectError(f"scene {index} needs a positive duration")
         timed.append((index, box, start, duration))
+        for element, bounds in (("avatar", avatar), ("caption", box)):
+            for region_id in box_violations(bounds, profile):
+                profile_findings.append({"scene": index, "time": round(start, 3), "element": element, "region": region_id})
     if len(unique) == 1:
         flicker_regions.append({"id": "caption", **unique[0]})
     else:
@@ -200,7 +206,8 @@ def region_qa_plan(
             "durationSeconds": duration,
         })
     return {
-        "preset": safe_zone_preset(width, height),
+        "preset": profile["name"], "profile": profile, "profile_findings": profile_findings,
+        "aivee_preset": profile["name"] if profile["name"] in {"vertical-social", "title-safe", "full"} else "full",
         "flicker": {"regions": flicker_regions},
         "boxes": {
             "schemaVersion": 1,
@@ -229,12 +236,13 @@ def region_qa(
         safe_options = temporary / "safe-zone.json"
         write_json(flicker_options, plan["flicker"])
         write_json(boxes_path, plan["boxes"])
-        write_json(safe_options, {"preset": plan["preset"]})
+        write_json(safe_options, {"preset": plan["aivee_preset"]})
         flicker = _aivee_qa(command, ["qa", "flicker", str(video), str(flicker_options)], root)
         safe_zone = _aivee_qa(command, ["qa", "safe-zone", str(boxes_path), str(safe_options)], root)
     return {
-        "pass": flicker.get("passed") is True and safe_zone.get("passed") is True,
+        "pass": flicker.get("passed") is True and safe_zone.get("passed") is True and not plan["profile_findings"],
         "preset": plan["preset"],
+        "profile": plan["profile"], "profile_findings": plan["profile_findings"],
         "regions": plan["flicker"]["regions"],
         "flicker": flicker,
         "safe_zone": safe_zone,
