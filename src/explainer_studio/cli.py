@@ -638,6 +638,41 @@ def attach_voice(args) -> None:
     emit(args, {"voice": str(voice)}, [command_step("transcribe", str(root))], f"voice attached: {voice}")
 
 
+def pronunciation_command(args) -> None:
+    """Store per-film spoken forms without changing script or caption text."""
+    root = Path(args.project).expanduser().resolve()
+    data = studio_data(root)
+    if not (data / "project.json").is_file():
+        raise ProjectError(f"Studio project not found: {root}")
+    path = data / "pronunciation.json"
+    if path.is_symlink() or path.is_dir():
+        raise ProjectError("pronunciation.json must be a regular project file")
+    saved = read_json(path) if path.is_file() else {"version": 1, "overrides": {}}
+    if not isinstance(saved, dict):
+        raise ProjectError("pronunciation.json must contain version 1 and an overrides object")
+    overrides = saved.get("overrides")
+    if saved.get("version") != 1 or not isinstance(overrides, dict):
+        raise ProjectError("pronunciation.json must contain version 1 and an overrides object")
+    overrides = dict(overrides)
+    if any(not isinstance(term, str) or not term.strip() or not isinstance(spoken, str) or not spoken.strip() for term, spoken in overrides.items()):
+        raise ProjectError("saved pronunciation terms and spoken forms must be nonempty strings")
+    for raw in args.remove:
+        term = raw.strip()
+        if not term:
+            raise ProjectError("pronunciation terms must not be empty")
+        overrides.pop(term, None)
+    for raw in args.set:
+        if "=" not in raw:
+            raise ProjectError("use --set TERM=PRONUNCIATION")
+        term, spoken = (part.strip() for part in raw.split("=", 1))
+        if not term or not spoken:
+            raise ProjectError("pronunciation term and spoken form must not be empty")
+        overrides[term] = spoken
+    result = {"version": 1, "overrides": overrides}
+    write_json(path, result)
+    emit(args, result, [], json.dumps(result, indent=2, ensure_ascii=False))
+
+
 def music_add_command(args) -> None:
     from .music import attach_music
 
@@ -1291,6 +1326,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("project")
     p.add_argument("file")
     p.set_defaults(handler=attach_voice)
+    p = add_command(sub, json_flags, "pronunciation", help="manage project-scoped narration pronunciation guidance")
+    p.add_argument("project")
+    p.add_argument("--set", action="append", default=[], metavar="TERM=PRONUNCIATION", help="save or replace one spoken form")
+    p.add_argument("--remove", action="append", default=[], metavar="TERM", help="remove one saved term")
+    p.set_defaults(handler=pronunciation_command)
     p = add_command(sub, json_flags, "music-add", help="copy an optional background track and record its source and rights")
     p.add_argument("project")
     p.add_argument("file")
