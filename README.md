@@ -8,6 +8,7 @@ Explainer Studio is an agent plugin for creating narrated explainer videos from 
 
 - Chat guided first run for brand, language, narration preference, and avatar.
 - Use your own narration or connected ElevenLabs, Higgsfield, or Suno capabilities.
+- Optionally review an untimed visual draft with representative stills before new narration.
 - Create and review word timed storyboards before rendering.
 - Review storyboard and preview presentation quality with the standalone `presentation-qa` skill.
 - Use custom per-scene HTML and GSAP compositions in Studio renders.
@@ -97,10 +98,11 @@ Use the bundled **Emo** avatar by default, choose the **Waren** pack, or install
 ## 🧭 Workflow
 
 1. Choose a topic, audience, length, and language; review the script in chat.
-2. Attach or generate narration, then transcribe it or import reviewed word timings.
-3. Review the storyboard in chat. For a custom scene, author `compositions/scenes/<name>/index.html` in the AIVEE project and attach it with `scene-composition <project> <scene-number> compositions/scenes/<name>/index.html --json`; review and approve the updated storyboard.
-4. Render a preview through AIVEE, request revisions, then render and inspect the final video. `check <project> <video>` reports ffprobe details, scans every encoded frame for one-frame A-B-A flashes, checks attached portrait compositions at 15 samples per second, and runs AIVEE region QA on the avatar and caption boxes. It also runs speech sync when faster-whisper is installed; otherwise run `sync-check` separately. AIVEE owns all composition and rendering.
-5. Share the MP4 and AIVEE-owned project folder; the editable timeline, registered media, renders, and Studio workflow files are kept together in the project. Studio workflow files live under `studio-data/explainer/`.
+2. If wanted, review an untimed visual draft and representative stills before new narration. A supplied recording can be attached first; this optional review does not approve the timed storyboard.
+3. Attach or generate narration, then transcribe it or import reviewed word timings.
+4. Review the storyboard in chat. For a custom scene, author `compositions/scenes/<name>/index.html` in the AIVEE project and attach it with `scene-composition <project> <scene-number> compositions/scenes/<name>/index.html --json`; review and approve the updated storyboard.
+5. Render a preview through AIVEE, request revisions, then render and inspect the final video. `check <project> <video>` reports ffprobe details, scans every encoded frame for one-frame A-B-A flashes, checks attached portrait compositions at 15 samples per second, and runs AIVEE region QA on the avatar and caption boxes. It also runs speech sync when faster-whisper is installed; otherwise run `sync-check` separately. AIVEE owns all composition and rendering.
+6. Share the MP4 and AIVEE-owned project folder; the editable timeline, registered media, renders, and Studio workflow files are kept together in the project. Studio workflow files live under `studio-data/explainer/`.
 
 `status <project>` reports whether voice, words, storyboard, approved, preview, and final are done, the path of each existing file, and the next safe command. Preview and final paths are the default files in `renders/` (`draft-engine.mp4`, `draft-portrait-engine.mp4`, `final-engine.mp4`, and `final-portrait-engine.mp4`).
 
