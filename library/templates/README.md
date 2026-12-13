@@ -10,6 +10,7 @@ These HTML scenes are editable AIVEE compositions. Each one keeps a paused GSAP 
 | [numbered-steps](numbered-steps/README.md) | Three numbered steps |
 | [before-after](before-after/README.md) | Earlier state beside a later state |
 | [badge-callout](badge-callout/README.md) | Badge and the line it calls out |
+| [screen-demo](screen-demo/README.md) | Supplied screen capture, editable states, tap target, crop, and opaque redaction |
 
 Add one to a project:
 

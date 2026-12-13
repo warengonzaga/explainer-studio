@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="{{DOCUMENT_LANGUAGE}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width={{PROJECT_WIDTH}},height={{PROJECT_HEIGHT}}">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 100%; height: 100%; overflow: hidden; color: var(--ink); font-family: sans-serif; }
+    .stage { position: absolute; left: var(--stage-x); top: var(--stage-y); width: var(--stage-w); height: var(--stage-h); container-type: size; overflow: hidden; padding: 2cqh 2cqw; }
+    .demo { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 2cqh; width: 100%; height: 100%; overflow: hidden; padding: 2cqh 2cqw; border: .45cqmin solid var(--ink); border-radius: 2cqmin; background: var(--paper); }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; min-width: 0; }
+    .title { margin: 0; overflow: hidden; font-size: 5.5cqmin; font-weight: 800; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+    .state-label { flex: none; padding: 1cqh 2cqw; border-radius: 999cqh; background: var(--accent); color: var(--paper); font-size: 3cqmin; font-weight: 800; }
+    .capture { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: .3cqmin solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 1cqmin; background: color-mix(in srgb, var(--ink) 7%, var(--paper)); }
+    .capture img, .capture video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+    .capture-placeholder { position: absolute; inset: 0; display: grid; place-content: center; gap: 1cqh; padding: 3cqw; color: var(--ink); text-align: center; font-size: 3.2cqmin; font-weight: 700; }
+    .capture-placeholder small { font-size: 2.3cqmin; font-weight: 500; }
+    .redaction { position: absolute; left: var(--redact-x); top: var(--redact-y); width: var(--redact-w); height: var(--redact-h); z-index: 3; border: .3cqmin solid rgb(17 17 17); background: rgb(17 17 17); }
+    .target { position: absolute; left: var(--target-x); top: var(--target-y); z-index: 4; display: grid; place-items: center; width: 9cqmin; height: 9cqmin; transform: translate(-50%, -50%) scale(.7); border: .7cqmin solid var(--accent); border-radius: 50%; background: rgb(255 255 255 / 85%); color: var(--ink); font-size: 2cqmin; font-weight: 800; opacity: 0; }
+    .target::after { position: absolute; inset: -35%; border: .45cqmin solid var(--accent); border-radius: 50%; content: ""; }
+    .footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20%, .8fr); align-items: center; gap: 2cqw; min-width: 0; }
+    .progress { min-width: 0; }
+    .progress-label { display: block; overflow: hidden; margin-bottom: .7cqh; font-size: 2.6cqmin; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .bar { height: 1.5cqh; overflow: hidden; border-radius: 999cqh; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+    .fill { width: 0; height: 100%; border-radius: inherit; background: var(--accent); }
+    .states { display: flex; justify-content: flex-end; gap: 1cqw; min-width: 0; overflow: hidden; }
+    .state { overflow: hidden; padding: 1cqh 1.3cqw; border: .3cqmin solid color-mix(in srgb, var(--ink) 25%, transparent); border-radius: 999cqh; font-size: 2cqmin; text-overflow: ellipsis; white-space: nowrap; opacity: .45; }
+    .state.active { border-color: var(--accent); color: var(--accent); opacity: 1; }
+  </style>
+</head>
+<body>
+  <main id="root" data-composition-id="root" data-start="0" data-duration="{{SCENE_DURATION}}" data-width="{{PROJECT_WIDTH}}" data-height="{{PROJECT_HEIGHT}}" style="--stage-x: {{STAGE_X}}%; --stage-y: {{STAGE_Y}}%; --stage-w: {{STAGE_W}}%; --stage-h: {{STAGE_H}}%; --ink: {{COLOR_INK}}; --paper: {{COLOR_BACKGROUND}}; --accent: {{COLOR_ACCENT}}; --target-x: 52%; --target-y: 55%; --redact-x: 72%; --redact-y: 8%; --redact-w: 22%; --redact-h: 12%;">
+    <section class="stage">
+      <div class="demo">
+        <header class="heading"><h1 class="title">{{TEXT_SCREEN_TITLE}}</h1><span class="state-label" id="state-label">{{TEXT_STATE_START}}</span></header>
+        <div class="capture" id="capture">
+          <div class="capture-placeholder" id="capture-placeholder">Add a supplied capture as screen.png<small>Replace this neutral placeholder with verified source material.</small></div>
+          <img id="capture-still" src="screen.png" alt="Creator-supplied interface capture" onerror="this.hidden=true">
+          <video id="capture-video" src="screen.mp4" muted playsinline preload="auto" hidden></video>
+          <span class="redaction" aria-label="Opaque privacy redaction"></span>
+          <span class="target" id="target" aria-label="Demonstrated tap or cursor target">{{TEXT_TARGET_LABEL}}</span>
+        </div>
+        <footer class="footer">
+          <div class="progress"><span class="progress-label">{{TEXT_PROGRESS_LABEL}}</span><div class="bar"><div class="fill" id="progress-fill"></div></div></div>
+          <div class="states" aria-label="Editable workflow states">
+            <span class="state state-start">{{TEXT_STATE_START}}</span><span class="state state-progress">{{TEXT_STATE_PROGRESS}}</span><span class="state state-review">{{TEXT_STATE_REVIEW}}</span><span class="state state-complete">{{TEXT_STATE_COMPLETE}}</span>
+          </div>
+        </footer>
+      </div>
+    </section>
+  </main>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const root = document.getElementById("root");
+    const duration = Number(root.dataset.duration);
+    const at = (fraction) => duration * fraction;
+    const beats = { enter: .06, loading: .22, review: .50, complete: .78, target: .42, hold: .1 };
+    const timeline = gsap.timeline({ paused: true });
+    const stateLabel = document.getElementById("state-label");
+    const states = [".state-start", ".state-progress", ".state-review", ".state-complete"];
+    const activate = (index, label) => {
+      timeline.call(() => {
+        states.forEach((selector, stateIndex) => document.querySelector(selector).classList.toggle("active", stateIndex === index));
+        stateLabel.textContent = label;
+      }, null, at([beats.enter, beats.loading, beats.review, beats.complete][index]));
+    };
+    timeline.fromTo(".demo", { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: at(.1), ease: "power2.out" }, at(beats.enter));
+    activate(0, "{{TEXT_STATE_START}}");
+    activate(1, "{{TEXT_STATE_PROGRESS}}");
+    activate(2, "{{TEXT_STATE_REVIEW}}");
+    activate(3, "{{TEXT_STATE_COMPLETE}}");
+    timeline.to("#progress-fill", { width: "100%", duration: at(beats.complete - beats.loading), ease: "none" }, at(beats.loading));
+    timeline.fromTo("#target", { autoAlpha: 0, scale: .7 }, { autoAlpha: 1, scale: 1, duration: at(.08), ease: "back.out(2)" }, at(beats.target));
+    timeline.to("#target", { autoAlpha: 0, duration: at(beats.hold) }, at(beats.target + .12));
+    timeline.to({}, { duration }, 0);
+    const video = document.getElementById("capture-video");
+    video.addEventListener("loadedmetadata", () => {
+      if (video.duration > 0) {
+        video.hidden = false;
+        document.getElementById("capture-still").hidden = true;
+        document.getElementById("capture-placeholder").hidden = true;
+      }
+    });
+    video.addEventListener("error", () => { video.hidden = true; });
+    timeline.eventCallback("onUpdate", () => {
+      if (!video.hidden && Number.isFinite(video.duration) && video.duration > 0) {
+        const next = Math.min(video.duration, timeline.time() / duration * video.duration);
+        if (Math.abs(video.currentTime - next) > .04) video.currentTime = next;
+      }
+    });
+    document.getElementById("capture-still").addEventListener("load", () => { document.getElementById("capture-placeholder").hidden = true; });
+    window.__timelines.root = timeline;
+  </script>
+</body>
+</html>
