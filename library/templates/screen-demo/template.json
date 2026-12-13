@@ -1,0 +1,13 @@
+{
+  "title": "Screen demo",
+  "summary": "Show a supplied screen capture with editable workflow states, timing, target, crop, and redaction.",
+  "texts": {
+    "screen-title": "Replace with the demonstrated task",
+    "state-start": "Starting point",
+    "state-progress": "In progress",
+    "state-review": "Review",
+    "state-complete": "Complete",
+    "progress-label": "Replace with verified progress",
+    "target-label": "Tap or click"
+  }
+}

@@ -27,7 +27,7 @@ from explainer_studio.templates import (
 )
 
 
-STARTERS = ("badge-callout", "before-after", "hook-title", "numbered-steps")
+STARTERS = ("badge-callout", "before-after", "hook-title", "numbered-steps", "screen-demo")
 PIXELS = re.compile(r"\d*\.?\d+px\b")
 HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
 
@@ -190,7 +190,7 @@ class SceneStarterCommandTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         payload = json.loads(out)
         self.assert_result(payload, "templates", True)
-        self.assertEqual([item["id"] for item in payload["data"]["templates"]], [*STARTERS, "reel-shot-plan"])
+        self.assertEqual([item["id"] for item in payload["data"]["templates"]], [*STARTERS[:-1], "reel-shot-plan", STARTERS[-1]])
 
     def test_add_template_fills_theme_duration_and_escapes_text(self):
         root, _ = self.write_project()
