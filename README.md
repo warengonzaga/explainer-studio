@@ -21,6 +21,8 @@ Explainer Studio is an agent plugin for creating narrated explainer videos from 
 
 Supported narration sources are a recording file supplied by the user, or a connected ElevenLabs, Higgsfield, or Suno capability in Codex or Claude Code. Studio guides provider use but does not call their APIs directly or store provider credentials. Setup defaults to asking which source to use each time, or you can save a preferred source. Provider generation may consume paid credits; check the selected provider's account costs before generating. See the [voiceover skill](skills/voiceover/SKILL.md) and provider guides for setup. Local text-to-speech is not supported yet.
 
+For provider-generated narration, create the project after script approval and before generation. Optional per-project pronunciation guidance can be saved with `explainer pronunciation <project> --set "TERM=PRONUNCIATION"`; use `--json` for structured results, omit changes to list saved pairs, or use `--remove TERM` to delete one. Studio passes guidance separately from the script only when the connected provider tool supports it. Unsupported guidance is reported before generation. The approved spelling stays in the script and captions.
+
 Rhubarb Lip Sync can provide phonetic mouth cues mapped to the five bundled mouth states. Closed-lip cues, including puckered W/UW/OW shapes, use the closed mouth. Without Rhubarb, mouth timing follows voice loudness at the project frame rate: the mouth opens on syllable peaks, closes in the valleys, and does not stay open for a long run. Automatic transcription requires its optional runtime.
 
 For creative planning and animation authoring, our project recommendations are:
