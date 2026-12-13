@@ -467,8 +467,7 @@ def draft_mark_track(
         "color": "#172236", "backgroundColor": "#F6F8FC",
         "textAlign": "center", "verticalAlign": "center",
     }
-    if portrait:
-        _check_project_safe_box(project or {"width": frame[0], "height": frame[1]}, clip["x"], clip["y"], clip["width"], clip["height"], "draft mark", frame)
+    _check_project_safe_box(project or {"width": frame[0], "height": frame[1]}, clip["x"], clip["y"], clip["width"], clip["height"], "draft mark", frame)
     return {"id": "studio-draft", "kind": "overlay", "order": 8, "clips": [clip]}
 
 
@@ -509,9 +508,8 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
 
         avatar_paths = {}
         size = (width, height)
-        if portrait:
-            ax, ay, aw, ah = avatar_box(size)
-            _check_project_safe_box(project, ax / width, ay / height, aw / width, ah / height, "avatar", (width, height))
+        ax, ay, aw, ah = avatar_box(size)
+        _check_project_safe_box(project, ax / width, ay / height, aw / width, ah / height, "avatar", (width, height))
         ordered_states = sorted(set(keys), key=lambda state: (state[0], state[1] or "", state[2], state[3]))
         for pose, gaze, mouth, blinking in ordered_states:
             time = 0.05 if blinking else 1.0
@@ -535,9 +533,9 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             for cue in scene.get("visual_cues", []):
                 if visual_region is not None:
                     cue = {**visual_region, **cue}
-                    x, y = float(cue["x"]), float(cue["y"])
-                    cue_width, cue_height = float(cue["width"]), float(cue["height"])
-                    _check_project_safe_box(project, x, y, cue_width, cue_height, "visual cue", (width, height))
+                x, y = float(cue.get("x", 0.5)), float(cue.get("y", 0.55))
+                cue_width, cue_height = float(cue.get("width", 0.38)), float(cue.get("height", 0.2))
+                _check_project_safe_box(project, x, y, cue_width, cue_height, "visual cue", (width, height))
                 for visual_path, visual_cue in _visual_layers(root, cue, (width, height), temporary):
                     visual_index += 1
                     visual_id = f"visual-{visual_index:02d}"
@@ -635,8 +633,7 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             _engine_cli(engine_command, project_path, ["timeline", "captions", str(transcript_path), str(caption_track_path), str(scene_options_path)])
             for clip in read_json(caption_track_path).get("clips", []):
                 clip["id"] = f"scene-{scene_index + 1:02d}-{clip['id']}"
-                if portrait:
-                    _check_project_safe_box(project, float(clip["x"]), float(clip["y"]), float(clip["width"]), float(clip["height"]), "caption", (width, height))
+                _check_project_safe_box(project, float(clip["x"]), float(clip["y"]), float(clip["width"]), float(clip["height"]), "caption", (width, height))
                 caption_clips.append(clip)
         captions = {"id": "captions", "kind": "overlay", "order": 5, "clips": caption_clips}
         custom_clips = custom_scene_clips(scenes)
@@ -648,8 +645,7 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             "fontSize": max(8, round(24 * type_scale)), "fontWeight": 700,
             "color": colors.get("ink", "#172236"), "backgroundColor": "transparent",
         }
-        if portrait:
-            _check_project_safe_box(project, brand_clip["x"], brand_clip["y"], brand_clip["width"], brand_clip["height"], "brand label", (width, height))
+        _check_project_safe_box(project, brand_clip["x"], brand_clip["y"], brand_clip["width"], brand_clip["height"], "brand label", (width, height))
         brand_track = (
             {"id": "studio-brand", "kind": "video", "order": 2, "clips": [{
                 "id": "studio-brand-image", "assetId": "studio-logo", "sourceIn": 0,
@@ -673,9 +669,8 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
                 ],
             } for index, scene in enumerate(scenes)],
         }
-        if portrait:
-            for heading in title_track["clips"]:
-                _check_project_safe_box(project, heading["x"], heading["y"], heading["width"], heading["height"], "scene heading", (width, height))
+        for heading in title_track["clips"]:
+            _check_project_safe_box(project, heading["x"], heading["y"], heading["width"], heading["height"], "scene heading", (width, height))
         visual_clips = []
         for index, (visual_id, _, cue) in enumerate(visual_records):
             duration_seconds = float(cue["duration"])
@@ -686,10 +681,9 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             shift_y = min(0.025, height * 0.15) if cue.get("layered") else min(0.035, height * 0.12)
             start_props = {"x": x + shift_x, "y": y + shift_y, "width": width * 0.88, "height": height * 0.88, "opacity": 0}
             end_props = {"x": x, "y": y, "width": width, "height": height, "opacity": 1}
-            if portrait:
-                _check_project_safe_box(project, start_props["x"], start_props["y"], start_props["width"], start_props["height"], "visual entrance", size)
-                _check_project_safe_box(project, end_props["x"], end_props["y"], end_props["width"], end_props["height"], "visual frame", size)
-                _check_project_safe_box(project, x - 0.015, y, width, height, "visual exit", size)
+            _check_project_safe_box(project, start_props["x"], start_props["y"], start_props["width"], start_props["height"], "visual entrance", size)
+            _check_project_safe_box(project, end_props["x"], end_props["y"], end_props["width"], end_props["height"], "visual frame", size)
+            _check_project_safe_box(project, x - 0.015, y, width, height, "visual exit", size)
             if cue.get("layered"):
                 start_props["rotationDegrees"] = -2 if cue["layer_index"] % 2 == 0 else 2
                 end_props["rotationDegrees"] = 0
