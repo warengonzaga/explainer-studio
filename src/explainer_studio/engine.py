@@ -456,10 +456,10 @@ def ensure_render_allowed(board: dict, *, preview: bool) -> None:
 
 
 def draft_mark_track(
-    duration: float, *, portrait: bool, type_scale: float,
+    duration: float, *, type_scale: float,
     project: dict | None = None, frame: tuple[int, int] = (1080, 1920),
 ) -> dict:
-    """A visible DRAFT label kept inside the portrait safe area."""
+    """A visible DRAFT label kept inside the active safe-zone profile."""
     clip = {
         "id": "draft-mark", "timelineStart": 0, "durationSeconds": duration, "text": "DRAFT",
         "x": 0.64, "y": 0.70, "width": 0.14, "height": 0.04,
@@ -724,7 +724,7 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
             timeline["audioMix"] = {"sidechain": [{"sourceTrackId": "studio-voice", "targetTrackId": "studio-music", "thresholdDb": -34, "ratio": 5, "attackSeconds": 0.02, "releaseSeconds": 0.4}]}
         if preview:
             timeline["tracks"].append(draft_mark_track(
-                duration, portrait=is_portrait, type_scale=type_scale, project=project, frame=size,
+                duration, type_scale=type_scale, project=project, frame=size,
             ))
         timeline["audioMastering"] = {"integratedLoudnessLUFS": -16, "truePeakDBTP": -1.5, "loudnessRangeLU": 11}
         timeline["project"]["durationSeconds"] = duration
