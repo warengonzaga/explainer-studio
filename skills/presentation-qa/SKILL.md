@@ -1,11 +1,15 @@
 ---
 name: presentation-qa
-description: Review explainer storyboards and rendered previews for audience-facing clarity, readability, composition, and purposeful motion. Use before storyboard approval and after preview rendering; keep technical media checks separate.
+description: Review untimed visual drafts, explainer storyboards, and rendered previews for audience-facing clarity, readability, composition, and purposeful motion. Use before storyboard approval and after preview rendering; keep technical media checks separate.
 ---
 
 # Presentation QA
 
 Review the actual storyboard frames and rendered preview for the intended audience and delivery format. Give specific, evidence-based recommendations while preserving the creator's theme and choices. Do not impose a house style or a fixed scene template.
+
+## Preliminary visual draft — before narration
+
+When the creator requests the optional pre-narration review, inspect its representative stills as untimed concept frames. Check focal point, composition, crop, and whether the proposed visual supports the approved script at phone size. Do not claim that captions, motion, duration, narration sync, or the final platform safe area have passed; those need the timed storyboard or rendered preview. Keep this review separate from storyboard approval and do not create delivery findings for a draft the creator skips.
 
 ## Storyboard review — before approval
 
