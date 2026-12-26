@@ -322,7 +322,7 @@ class SoundEffectTest(unittest.TestCase):
         write_cues(root, derive_cues(root, pack))
         target = root / "renders" / "draft-engine.mp4"
 
-        def fake_render(_root, output, _profile, preview=False, portrait=False):
+        def fake_render(_root, output, _profile, preview=False, portrait=False, sfx=None):
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(b"draft")
             return output
@@ -335,19 +335,19 @@ class SoundEffectTest(unittest.TestCase):
         mix.assert_not_called()
         self.assertEqual(json.loads(out)["data"]["video"], str(target))
 
-        def fake_mix(_root, video, _profile, pack=None, options=None, command=None):
-            mixed = video.with_name(f"{video.stem}-sfx{video.suffix}")
-            mixed.write_bytes(b"mixed")
-            self.assertEqual(options, {"duckUnderSpeech": True, "gainCapDb": -3})
-            return mixed
-
         package = self.home / "aivee-render"
         package.mkdir()
         write_json(package / "package.json", {"name": "aivee", "version": "0.3.0"})
         sfx_target = root / "renders" / "with-sfx.mp4"
-        with patch("explainer_studio.engine.render_with_engine", side_effect=fake_render), patch(
-            "explainer_studio.sfx.apply_sfx", side_effect=fake_mix,
-        ), patch("explainer_studio.sfx.resolve_aivee", return_value=(["node", "aivee"], str(package))), patch(
+        seen_sfx = []
+
+        def fake_render_with_sfx(_root, output, _profile, preview=False, portrait=False, sfx=None):
+            seen_sfx.append(sfx)
+            return fake_render(_root, output, _profile, preview, portrait, sfx)
+
+        with patch("explainer_studio.engine.render_with_engine", side_effect=fake_render_with_sfx), patch(
+            "explainer_studio.sfx.apply_sfx",
+        ) as mix, patch("explainer_studio.sfx.resolve_aivee", return_value=(["node", "aivee"], str(package))), patch(
             "explainer_studio.captions.warn_missing_fonts", return_value=[],
         ):
             code, out, err = self.invoke(
@@ -357,8 +357,10 @@ class SoundEffectTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         payload = json.loads(out)
         self.assertTrue(payload["data"]["sfx"])
-        self.assertEqual(payload["data"]["source_video"], str(sfx_target))
-        self.assertTrue(payload["data"]["video"].endswith("with-sfx-sfx.mp4"))
+        self.assertEqual(payload["data"]["video"], str(sfx_target))
+        self.assertEqual(seen_sfx[0]["options"], {"duckUnderSpeech": True, "gainCapDb": -3})
+        self.assertTrue(Path(seen_sfx[0]["pack_path"]).is_dir())
+        mix.assert_not_called()
         enabled = resolve_render_sfx(argparse_namespace(sfx=None), {"enabled": True, "gainCapDb": -2})
         self.assertEqual(enabled["options"], {"gainCapDb": -2})
         self.assertIsNone(resolve_render_sfx(argparse_namespace(sfx=False), {"enabled": True}))

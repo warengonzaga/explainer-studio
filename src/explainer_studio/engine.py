@@ -162,6 +162,13 @@ def aivee_version_gap(version: str, *, feature: str) -> str | None:
     )
 
 
+def require_portable_aivee(package_root: str, feature: str) -> None:
+    version = aivee_package_version(package_root)
+    parsed = parse_aivee_version(version)
+    if parsed is None or parsed < (0, 7, 0):
+        raise ProjectError(f"AIVEE 0.7.0 or newer is required for {feature}; this install is {version}. Update AIVEE and retry.")
+
+
 def require_aivee_version(package_root: str, feature: str) -> None:
     gap = aivee_version_gap(aivee_package_version(package_root), feature=feature)
     if gap:
@@ -248,6 +255,54 @@ def _engine_cli(command: list[str], cwd: Path, args: list[str], env: dict | None
         detail = (result.stderr or result.stdout).strip()
         raise ProjectError(f"AIVEE command failed: {detail[-1200:]}")
     return result.stdout.strip()
+
+
+def save_portable_project(project: Path, package: Path) -> dict:
+    """Save through AIVEE's native package API and verify an isolated reopen."""
+    project = project.resolve()
+    package = package.resolve()
+    if package.exists():
+        raise ProjectError(f"portable project already exists: {package}")
+    if not (project / "timeline.json").is_file():
+        raise ProjectError(f"AIVEE project timeline not found: {project / 'timeline.json'}")
+    command, package_root = resolve_aivee()
+    require_portable_aivee(package_root, "portable .aivee project save/open")
+    package.parent.mkdir(parents=True, exist_ok=True)
+    _engine_cli(command, project, ["project", "save", str(project), str(package)])
+    if not package.is_file() or package.stat().st_size == 0:
+        raise ProjectError("AIVEE did not produce a portable project archive")
+
+    # AIVEE's open path verifies the versioned manifest and every file hash. Opening
+    # under a fresh temporary directory also proves the package has no path dependency
+    # on the source project location.
+    try:
+        with tempfile.TemporaryDirectory(prefix="aivee-roundtrip-", dir=package.parent) as temporary:
+            workspace = Path(temporary)
+            opened = json.loads(_engine_cli(
+                command, workspace,
+                ["project", "open", str(package), "portable-check", str(workspace)],
+            ))
+            reopened = Path(opened["projectPath"]).resolve()
+            if not reopened.is_relative_to(workspace.resolve()):
+                raise ProjectError("AIVEE reopened the portable project outside the clean verification directory")
+            assets = _engine_cli(command, reopened, ["asset", "verify", str(reopened)])
+            _engine_cli(command, reopened, ["timeline", "validate", str(reopened / "timeline.json")])
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise ProjectError("AIVEE portable project round-trip returned an invalid response") from exc
+    return {"package": str(package), "bytes": package.stat().st_size, "roundtrip_verified": True, "asset_verification": assets}
+
+
+def measure_render_audio(project: Path, output: Path) -> dict:
+    """Run AIVEE's encoded-file audio measurement before packaging delivery provenance."""
+    command, package_root = resolve_aivee()
+    require_portable_aivee(package_root, "final encoded audio QA")
+    try:
+        report = json.loads(_engine_cli(command, project.resolve(), ["qa", "audio", str(output.resolve())]))
+    except json.JSONDecodeError as exc:
+        raise ProjectError("AIVEE audio QA returned invalid JSON") from exc
+    if not isinstance(report, dict) or report.get("state") != "measured" or report.get("violations"):
+        raise ProjectError(f"AIVEE audio QA did not pass its measurement gate: {report}")
+    return report
 
 
 def setup_aivee_home(home: Path) -> dict:
@@ -463,7 +518,7 @@ def draft_mark_track(duration: float, *, portrait: bool, type_scale: float) -> d
     return {"id": "studio-draft", "kind": "overlay", "order": 8, "clips": [clip]}
 
 
-def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = False, portrait: bool = False) -> Path:
+def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = False, portrait: bool = False, sfx: dict | None = None) -> Path:
     from PIL import Image
     from .avatar import avatar_box, draw_avatar
 
@@ -481,6 +536,8 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
         raise ProjectError(f"output already exists: {output}")
 
     engine_command, package_root = resolve_aivee()
+    if not preview:
+        require_portable_aivee(package_root, "final render audio QA and portable delivery")
     width, height = (1080, 1920) if portrait else (int(project.get("width", 1920)), int(project.get("height", 1080)))
     portrait = portrait or height > width
     fps = int(project.get("fps", 60))
@@ -549,6 +606,17 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
         if logo_path:
             asset_records.append((logo_path, "studio-logo"))
         asset_records.extend((source, asset_id) for asset_id, source, _ in visual_records)
+        sfx_records = []
+        if sfx is not None:
+            from .sfx import _resolve_cue_file, read_cues
+
+            cue_document = read_cues(root)
+            pack_path = Path(sfx["pack_path"]).resolve()
+            for index, cue in enumerate(cue_document["cues"], start=1):
+                source = _resolve_cue_file(cue, pack_path, root)
+                asset_id = f"sfx-{file_hash(source)[:16]}"
+                asset_records.append((source, asset_id))
+                sfx_records.append((index, cue, source, asset_id))
         render_assets = {}
         timeline_path = project_path / "timeline.json"
         timeline = read_json(timeline_path)
@@ -719,6 +787,39 @@ def render_with_engine(root: Path, output: Path, profile: dict, preview: bool = 
                 {"id": "music-bed", "assetId": "studio-music", "sourceIn": 0, "sourceOut": music_clip_duration, "timelineStart": 0, "durationSeconds": music_clip_duration, "volume": 0.1, "fadeInSeconds": min(0.35, music_clip_duration / 2), "fadeOutSeconds": min(0.6, music_clip_duration / 2)},
             ]})
             timeline["audioMix"] = {"sidechain": [{"sourceTrackId": "studio-voice", "targetTrackId": "studio-music", "thresholdDb": -34, "ratio": 5, "attackSeconds": 0.02, "releaseSeconds": 0.4}]}
+        if sfx_records:
+            cap_db = sfx["options"].get("gainCapDb")
+            clips = []
+            for index, cue, source, asset_id in sfx_records:
+                start = float(cue["at"])
+                remaining = duration - start
+                clip_duration = min(probe_duration(source), remaining)
+                if clip_duration <= 0:
+                    continue
+                gain_db = float(cue.get("gainDb", 0))
+                if cap_db is not None:
+                    gain_db = min(gain_db, float(cap_db))
+                fade_in = min(clip_duration, float(cue.get("fadeInMs", 0)) / 1000)
+                fade_out = min(clip_duration, float(cue.get("fadeOutMs", 0)) / 1000)
+                if fade_in + fade_out > clip_duration:
+                    fade_out = max(0.0, clip_duration - fade_in)
+                clips.append({
+                    "id": f"sfx-cue-{index:03d}", "assetId": asset_id, "sourceIn": 0,
+                    "sourceOut": clip_duration, "timelineStart": start, "durationSeconds": clip_duration,
+                    "volume": 10 ** (gain_db / 20),
+                    "fadeInSeconds": fade_in, "fadeOutSeconds": fade_out,
+                })
+            if clips:
+                timeline["tracks"].append({"id": "studio-sfx", "kind": "audio", "order": 8, "clips": clips})
+                duck = sfx["options"].get("duckUnderSpeech")
+                if duck is True or isinstance(duck, dict):
+                    duck = duck if isinstance(duck, dict) else {}
+                    timeline.setdefault("audioMix", {}).setdefault("sidechain", []).append({
+                        "sourceTrackId": "studio-voice", "targetTrackId": "studio-sfx",
+                        "thresholdDb": duck.get("thresholdDb", -34), "ratio": duck.get("ratio", 5),
+                        "attackSeconds": float(duck.get("attackMs", 20)) / 1000,
+                        "releaseSeconds": float(duck.get("releaseMs", 400)) / 1000,
+                    })
         if preview:
             timeline["tracks"].append(draft_mark_track(duration, portrait=is_portrait, type_scale=type_scale))
         timeline["audioMastering"] = {"integratedLoudnessLUFS": -16, "truePeakDBTP": -1.5, "loudnessRangeLU": 11}

@@ -510,7 +510,12 @@ class JsonOutputTest(unittest.TestCase):
         self.assertTrue(payload["data"]["preview"])
         self.assertTrue(payload["data"]["portrait"])
         self.assertEqual(payload["next_steps"], [command_step("contact-sheet", str(root.resolve()), str(video))])
-        with patch("explainer_studio.engine.render_with_engine", return_value=root / "renders" / "final-engine.mp4"):
+        final_video = root / "renders" / "final-engine.mp4"
+        final_video.parent.mkdir(parents=True, exist_ok=True)
+        final_video.write_bytes(b"synthetic-video")
+        with patch("explainer_studio.engine.render_with_engine", return_value=final_video), patch(
+            "explainer_studio.engine.save_portable_project", return_value={"roundtrip_verified": True},
+        ), patch("explainer_studio.engine.measure_render_audio", return_value={"state": "measured", "violations": []}):
             code, out, err = self.invoke("render", "--json", str(root))
         payload = json.loads(out)
         self.assertEqual(code, 0, err)
@@ -519,7 +524,7 @@ class JsonOutputTest(unittest.TestCase):
         self.assertFalse(payload["data"]["preview"])
         self.assertEqual(
             payload["next_steps"],
-            [command_step("check", str(root.resolve()), str(root / "renders" / "final-engine.mp4"))],
+            [command_step("check", str(root.resolve()), str(final_video))],
         )
 
     def test_attach_avatar_json_previews_the_project(self):
