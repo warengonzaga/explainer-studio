@@ -6,12 +6,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+
+## [0.8.0] - 2026-12-26
+
 ### Added
 
-- save and round-trip verify native portable AIVEE projects with final renders, relative provenance, and encoded audio QA
-- render reviewed SFX as independent, timed AIVEE clips beside narration and music
-- document the Studio and AIVEE skill responsibility boundary
-
+- package portable explainer projects (#118)
 
 ## [0.7.0] - 2026-12-12
 
