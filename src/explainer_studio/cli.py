@@ -388,7 +388,7 @@ def setup(args) -> None:
 
 
 def doctor(args) -> None:
-    from .engine import aivee_version_gap, resolve_aivee
+    from .engine import aivee_version_gap, parse_aivee_version, resolve_aivee
 
     missing = []
     lines = [f"python: {sys.version.split()[0]}"]
@@ -450,6 +450,9 @@ def doctor(args) -> None:
                 "AIVEE 0.3.0+ for caption keyword emphasis, unbroken hyphenated words, and region QA "
                 f"(installed {version}; run `npm install --global aivee@latest`)"
             )
+        if parse_aivee_version(version) is None or parse_aivee_version(version) < (0, 7, 0):
+            lines.append("aivee portable delivery: AIVEE 0.7.0+ is required for .aivee packaging and encoded audio QA")
+            missing.append(f"AIVEE 0.7.0+ for portable projects and encoded audio QA (installed {version}; run `npm install --global aivee@latest`)")
         from .sfx import sfx_doctor_status
 
         sfx_status = sfx_doctor_status(version if isinstance(version, str) else None)
@@ -1141,7 +1144,7 @@ def default_render_name(*, preview: bool, portrait: bool) -> str:
 
 
 def render_engine_command(args) -> None:
-    from .engine import render_with_engine
+    from .engine import measure_render_audio, render_with_engine, save_portable_project
     from .captions import warn_missing_fonts
 
     root = Path(args.project).resolve()
@@ -1155,27 +1158,29 @@ def render_engine_command(args) -> None:
             pass
     profile = load_profile()
     font_warnings = warn_missing_fonts(profile, stream=False if args.json else None)
-    from .sfx import apply_sfx, preflight_sfx, project_sfx_settings, require_sfx_aivee, resolve_render_sfx
+    from .sfx import preflight_sfx, project_sfx_settings, resolve_render_sfx
 
     sfx = resolve_render_sfx(args, project_sfx_settings(root))
-    sfx_command = None
     if sfx is not None:
-        preflight_sfx(root, profile, sfx["pack"])
-        sfx_command, _ = require_sfx_aivee()
+        sfx["pack_path"] = str(preflight_sfx(root, profile, sfx["pack"]))
     target = Path(args.output).resolve() if args.output else root / "renders" / default_render_name(preview=args.preview, portrait=portrait)
-    output = render_with_engine(root, target, profile, preview=args.preview, portrait=portrait)
-    source_video = None
-    if sfx is not None:
-        source_video = output
-        output = apply_sfx(root, output, profile, pack=sfx["pack"], options=sfx["options"], command=sfx_command)
+    output = render_with_engine(root, target, profile, preview=args.preview, portrait=portrait, sfx=sfx)
     data = {"video": str(output), "preview": bool(args.preview), "portrait": bool(portrait), "warnings": font_warnings}
-    if source_video is not None:
-        data["source_video"] = str(source_video)
+    if sfx is not None:
         data["sfx"] = True
     if args.preview:
         data["review_gate"] = "preview"
         steps = [command_step("contact-sheet", str(root), str(output))]
     else:
+        audio_qa = measure_render_audio(root, output)
+        portable_audio_qa = {**audio_qa, "source": output.name}
+        write_json(studio_data(root) / "render-provenance.json", {
+            "video": output.name,
+            "video_sha256": file_hash(output),
+            "audio_qa": portable_audio_qa,
+        })
+        data["audio_qa"] = audio_qa
+        data["portable_project"] = save_portable_project(root, output.with_suffix(".aivee"))
         steps = [command_step("check", str(root), str(output))]
     emit(args, data, steps, str(output))
 
