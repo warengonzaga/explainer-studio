@@ -409,7 +409,7 @@ def preflight_sfx(root: Path, profile: dict, pack: str | None = None) -> Path:
 
 
 def apply_sfx(root: Path, video: Path, profile: dict, *, pack: str | None = None, options: dict | None = None, command: list[str] | None = None) -> Path:
-    """Mix the edited cue list onto a finished render. The source file stays in place."""
+    """Compatibility mixer for existing workflows; new Studio renders use native AIVEE tracks."""
     root = root.resolve()
     video = video.resolve()
     if not video.is_file():

@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from explainer_studio.engine import create_aivee_project, ensure_aivee
+from explainer_studio.engine import create_aivee_project, ensure_aivee, save_portable_project
 from explainer_studio.common import ProjectError
 
 
@@ -48,6 +48,45 @@ class AiveeRuntimeTest(unittest.TestCase):
             "studio", "project", "create", "explainer", "reel", "--home", str(Path("/tmp/AIVEE")),
             "1080x1920", "30", "12.500000",
         ])
+
+    def test_portable_save_uses_native_cli_and_reopens_in_clean_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "source-project"
+            project.mkdir()
+            (project / "timeline.json").write_text("{}", encoding="utf-8")
+            package = root / "final.aivee"
+            calls = []
+
+            def cli(_command, cwd, arguments, _env=None):
+                calls.append((Path(cwd), arguments))
+                if arguments[0:2] == ["project", "save"]:
+                    package.write_bytes(b"native-package")
+                    return "{}"
+                if arguments[0:2] == ["project", "open"]:
+                    return json.dumps({"projectPath": str(Path(arguments[4]) / arguments[3])})
+                if arguments[0:2] == ["asset", "verify"]:
+                    return '{"valid":true}'
+                return "valid"
+
+            with patch("explainer_studio.engine.resolve_aivee", return_value=(["node", "aivee"], "/tmp/aivee")), patch(
+                "explainer_studio.engine.aivee_package_version", return_value="0.7.0",
+            ), patch("explainer_studio.engine._engine_cli", side_effect=cli):
+                result = save_portable_project(project, package)
+
+        self.assertTrue(result["roundtrip_verified"])
+        self.assertEqual(result["bytes"], len(b"native-package"))
+        self.assertEqual([call[1][0:2] for call in calls], [["project", "save"], ["project", "open"], ["asset", "verify"], ["timeline", "validate"]])
+
+    def test_portable_save_requires_aivee_070(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary) / "project"
+            project.mkdir()
+            (project / "timeline.json").write_text("{}", encoding="utf-8")
+            with patch("explainer_studio.engine.resolve_aivee", return_value=(["node", "aivee"], "/tmp/aivee")), patch(
+                "explainer_studio.engine.aivee_package_version", return_value="0.6.0",
+            ), self.assertRaisesRegex(ProjectError, "AIVEE 0.7.0 or newer"):
+                save_portable_project(project, Path(temporary) / "final.aivee")
 
     def test_reuses_compatible_global_npm_install_independent_of_version(self):
         with tempfile.TemporaryDirectory() as temporary:
